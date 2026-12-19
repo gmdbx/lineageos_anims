@@ -10,7 +10,7 @@ import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Collections;
 
-/** Build-only tool. No Java bytecode is included in the overlay. */
+/** Build-only tool. Verify the resource overlay and the separate LSPosed APK. */
 public final class Sign {
     public static void main(String[] args) throws Exception {
         PrivateKey key = KeyFactory.getInstance("RSA").generatePrivate(
@@ -32,6 +32,6 @@ public final class Sign {
         if (!result.isVerified() || !result.isVerifiedUsingV3Scheme()
                 || !result.getSignerCertificates().contains(cert))
             throw new IllegalStateException("Signature check failed: " + result.getAllErrors());
-        System.out.println("RRO signature verified (APK v3)");
+        System.out.println("APK signature verified (APK v3)");
     }
 }

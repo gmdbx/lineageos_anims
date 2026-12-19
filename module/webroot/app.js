@@ -39,6 +39,7 @@ async function update(action) {
     action === 'status' ? 'Читаю настройки…' : 'Применяю настройки…');
   byId('opening').textContent = '';
   byId('scale').textContent = '';
+  byId('hook').textContent = '';
   let error;
   try {
     if (action !== 'status') await run(action);
@@ -63,8 +64,16 @@ async function update(action) {
     })[opening] || 'Открытие · проверить кривые не удалось.';
     if (/^scale=[0-9]+(?:[.][0-9]+)?$/.test(scale)) {
       const factor = Number(scale.slice(6));
-      byId('scale').textContent = 'Длительность анимации Android · ' + factor + '×.' +
-        (factor < 1 ? ' Для проверки поставь 1× в настройках разработчика.' : '');
+      byId('scale').textContent = 'Длительность анимации Android · ' + factor + '×.';
+    }
+    const states = {used:'сработало', ready:'ожидает жеста', off:'несовместимо', unknown:'нет данных'};
+    const [launch, close] = lines[0]?.startsWith('hooks=') ? lines.shift().slice(6).split(',') : [];
+    const hook = byId('hook');
+    if ((!launch || launch === 'unknown') && (!close || close === 'unknown')) {
+      hook.textContent = 'Нет подтверждения. Включи APK Lineage Motion Fix для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
+    } else {
+      hook.textContent = 'Открытие · ' + (states[launch] || states.unknown) + '. Сворачивание · ' + (states[close] || states.unknown) + '.';
+      if (launch === 'off' || close === 'off') hook.textContent += ' Проверь журнал LSPosed.';
     }
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';

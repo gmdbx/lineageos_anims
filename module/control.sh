@@ -3,6 +3,22 @@ cd "${0%/*}" || exit 1
 fail() { echo "$*" >&2; exit 1; }
 [ ! -f disable ] && [ ! -f remove ] && [ ! -f update ] || fail "Включи модуль и перезагрузи телефон."
 . ./home.sh
+# Expose only known state tokens for the current Launcher3 process. No raw log.
+hook_status() {
+    pid=$(pidof com.android.launcher3 2>/dev/null)
+    case "$pid" in
+        ''|*[!0-9]*) echo "hooks=unknown"; return ;;
+    esac
+    logcat -b main -d -v raw --pid="$pid" -s LineageMotion9:I </dev/null 2>/dev/null |
+        awk '
+        $1 ~ /^(home|open)[.](ready|off|used)$/ {
+            split($1, parts, "[.]")
+            state[parts[1]]=parts[2]
+        }
+        END {
+            print "hooks=" (state["open"] ? state["open"] : "unknown") "," (state["home"] ? state["home"] : "unknown")
+        }'
+}
 case "$1" in
     frames)
         # Read only aggregated Launcher3 counters. Never reset system stats.
@@ -42,6 +58,7 @@ case "$1" in
         echo "opening=$(opening_state)"
         scale=$(settings get global animator_duration_scale </dev/null 2>/dev/null)
         echo "scale=${scale:-unknown}"
+        hook_status
         [ -z "$details" ] || echo "$details"
         if [ -f mount.log ]; then tail -n 5 mount.log; else echo "Mount: no post-mount log"; fi
         echo "Последнее применение"

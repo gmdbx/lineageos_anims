@@ -212,3 +212,23 @@ sh ./control.sh status | grep '^opening=active$'
 LISTED=yes sh ./apply.sh remove
 test ! -f curves
 echo 'PASS: overlay service fallback, direct lookup and diagnostics'
+cat >pidof <<'MOCK'
+#!/bin/sh
+[ "$1" = com.android.launcher3 ] && echo "${PID:-1234}"
+MOCK
+cat >logcat <<'MOCK'
+#!/bin/sh
+[ "$*" = "-b main -d -v raw --pid=1234 -s LineageMotion9:I" ] || exit 1
+echo 'open.ready'
+echo 'home.ready'
+echo 'open.used'
+echo 'home.used'
+echo 'unrelated message'
+[ "$OFF" != yes ] || echo 'home.off IllegalStateException'
+MOCK
+chmod +x pidof logcat
+sh ./control.sh status | grep '^hooks=used,used$'
+OFF=yes sh ./control.sh status | grep '^hooks=used,off$'
+PID="12 34" sh ./control.sh status | grep '^hooks=unknown$'
+if sh ./control.sh status | grep -q 'unrelated'; then exit 1; fi
+echo 'PASS: LSPosed markers and PID guard'

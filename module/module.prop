@@ -1,6 +1,6 @@
 id=lineage_motion17
 name=Lineage Motion • Launcher3
-version=v1.0.0-beta8
-versionCode=107
+version=v1.0.0-beta9
+versionCode=108
 author=gmdbx
-description=Android 17 • Раскрытие окна и возврат в иконку Launcher3. Автомонтаж оверлея открытия. Применяется автоматически. WebUI — проверка и перезапуск.
+description=Android 17 • Раскрытие окна и возврат в иконку Launcher3. Для синхронизации кадров нужен Lineage Motion Fix в LSPosed. WebUI — проверка и перезапуск.

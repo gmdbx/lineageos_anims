@@ -8,5 +8,6 @@ set_perm "$MODPATH/motion.dex" 0 0 0444
 for script in post-mount service action apply uninstall control; do
     set_perm "$MODPATH/$script.sh" 0 0 0755
 done
+ui_print "Frame sync requires the separate Lineage Motion Fix APK in LSPosed (Launcher3 only)."
 ui_print "Lineage Motion • reboot to enable WebUI"
 ui_print "WebUI: status and Launcher3 restart. Action: reapply."
