@@ -12,8 +12,8 @@ section{background:var(--card);border-radius:22px;padding:18px;margin-top:24px}
 section h2{margin:0}
 #apply{font-size:14px;color:var(--accent);background:var(--active);width:100%}
 span,p,pre{color:var(--muted);font-size:14px;display:block}
-#feedback{margin:12px 4px;overflow-wrap:anywhere}
-#feedback.error{color:var(--error)}
+#feedback,#opening,#scale{margin:12px 4px;overflow-wrap:anywhere}
+#feedback.error,#opening.error{color:var(--error)}
 #restart,#confirm{background:var(--accent);color:var(--on);font-weight:600}
 #restart{width:100%;margin:16px 0;justify-content:center;gap:8px}
 details{padding:14px 4px;font-size:14px}pre{white-space:pre-wrap;overflow-wrap:anywhere}

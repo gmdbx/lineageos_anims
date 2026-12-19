@@ -1,6 +1,7 @@
 #!/system/bin/sh
 cd "${0%/*}" || exit 1
 exec >status.log 2>&1
+. ./opening.sh
 pkg=com.android.launcher3
 overlay=com.android.shell:LineageMotion17
 run_motion() {
@@ -18,7 +19,7 @@ read_resource() {
         value=$(cmd overlay lookup --user 0 "$pkg" "$pkg:$key" </dev/null 2>&1)
         rc=$?
         # Android reports dimensions as e.g. 32.0dip or 0.0px.
-        if [ "$key" = dimen/max_depth_blur_radius_enhanced ]; then
+        if [ "$key" = dimen/max_depth_blur_radius_enhanced ] || [ "$key" = dimen/max_shadow_radius ]; then
             case "$value" in
                 *px|*dip|*dp) value=${value%px}; value=${value%dip}; value=${value%dp} ;;
                 *) value="Unexpected dimension: $value" ;;
@@ -58,6 +59,7 @@ fail() { echo "ERROR: $*"; exit 1; }
 case "$1" in
     boot|apply) ;;
     remove)
+        if [ "$(opening_state)" != missing ]; then disable_opening || echo "Reboot to remove opening overlay"; fi
         remove_motion || fail "Reboot with module disabled"
         echo "Stock resources"
         exit 0 ;;
@@ -95,3 +97,4 @@ for pair do
     fi
 done
 echo "OK: $# resources verified"
+apply_opening

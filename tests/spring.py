@@ -26,5 +26,23 @@ def t90(k,d):
 for rate in (60,90,120,144):
     samples = [progress(i/rate,k,d) for i in range(rate+1)]
     assert all(0 <= a <= b <= 1 for a,b in zip(samples,samples[1:]))
-assert 300 <= t90(k,d) <= 360
-print('Modeled t90 (ms): stock',t90(500,.99),'Flow',t90(365,1),'beta6',t90(k,d))
+assert 250 <= t90(k,d) <= 270
+print('Modeled t90 (ms): stock',t90(500,.99),'beta6',t90(144,1),'beta7',t90(k,d))
+
+# Model the extra travel imparted by RectFSpringAnim.adjustVelocity
+# with the icon below the release point. No frame rate assumptions.
+def upward_travel(speed, threshold, factor, spring, distance):
+    v = speed if speed <= threshold else threshold + (speed-threshold)**(1/factor)
+    w = sqrt(spring)
+    t = v/(w*(w*distance + v))
+    return (distance + (w*distance + v)*t)*exp(-w*t) - distance
+
+cap = values['swipe_up_max_velocity_y_px_per_s']
+factor = values['swipe_up_max_velocity_fall_off_factor']
+for distance in (100, 400, 900):
+    for speed in (1000, 3000, 6000, 10000):
+        before = upward_travel(speed, 2600, 1.4, 144, distance)
+        after = upward_travel(speed, cap, factor, k, distance)
+        assert 0 <= after < before
+        if speed == 6000 and distance == 400:
+            print('Modeled upward excursion (px), 6000 px/s, 400 px below: %.1f -> %.1f'%(before, after))

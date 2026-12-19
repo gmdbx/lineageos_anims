@@ -1,0 +1,4 @@
+<overlay>
+    <item target="interpolator/app_open_x" value="@interpolator/lineage_motion_open"/>
+    <item target="interpolator/emphasized_interpolator" value="@interpolator/lineage_motion_open"/>
+</overlay>

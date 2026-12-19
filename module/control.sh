@@ -38,6 +38,10 @@ case "$1" in
             esac
         done
         echo "$state"
+        . ./opening.sh
+        echo "opening=$(opening_state)"
+        scale=$(settings get global animator_duration_scale </dev/null 2>/dev/null)
+        echo "scale=${scale:-unknown}"
         [ -z "$details" ] || echo "$details"
         echo "Последнее применение"
 

@@ -5,18 +5,37 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sed 's|/system/bin/app_process|app_process|' module/apply.sh >"$tmp/apply.sh"
-cp module/tuning.sh module/action.sh module/home.sh module/control.sh "$tmp/"
+cp module/opening.sh module/tuning.sh module/action.sh module/home.sh module/control.sh "$tmp/"
 cd "$tmp"
 export PATH="$tmp:$PATH"
 echo '#!/bin/sh
 echo "${SDK:-37}"' >getprop
 echo '#!/bin/sh
 exit 0' >sleep
+cat >pm <<'MOCK'
+#!/bin/sh
+[ "$MOUNTED" = yes ] || exit 1
+echo package:/product/overlay/LineageMotion17.apk
+MOCK
+echo '#!/bin/sh
+[ "$*" = "get global animator_duration_scale" ] || exit 1
+echo 0.5' >settings
+chmod +x pm settings
 cat >cmd <<'MOCK'
 #!/bin/sh
 if [ "$1" = package ] && [ -n "$CUSTOM_HOME" ]; then printf "%b\n" "$CUSTOM_HOME"; exit; fi
 if [ "$1" = package ]; then echo "${HOME_APP:-com.android.launcher3}/.Launcher"; exit; fi
-[ "$2" = lookup ] || exit 1
+case "$2" in
+    lookup) ;;
+    enable|disable)
+        [ "$5" = io.github.gmdbx.lineagemotion.launcher ] || exit 1
+        if [ "$2" = enable ]; then
+            [ "$FAIL_OPEN" != yes ] || exit 1
+            touch curves
+        else rm -f curves; fi
+        exit 0 ;;
+    *) exit 1 ;;
+esac
 # A binder shell command must not inherit the module's private log file.
 for fd in 0 1 2; do
     if [ "/proc/$$/fd/$fd" -ef status.log ]; then
@@ -25,8 +44,15 @@ for fd in 0 1 2; do
     fi
 done
 key=${6#*:}
+case "$key" in
+    interpolator/*)
+        if [ -f curves ] && [ "$PARTIAL" != "$key" ]; then
+            echo "@1234 -> res/interpolator/lineage_motion_open.xml"
+        else echo "res/$key.xml"; fi
+        exit 0 ;;
+esac
 [ "$key" != "$MISSING" ] || exit 1
-if [ "$key" = dimen/max_depth_blur_radius_enhanced ]; then
+if [ "$key" = dimen/max_depth_blur_radius_enhanced ] || [ "$key" = dimen/max_shadow_radius ]; then
     if grep -q "^$key=0$" active 2>/dev/null; then echo 0.0px; else echo 32.0dip; fi
     exit 0
 fi
@@ -67,16 +93,16 @@ expect_failure BAD=yes
 grep -q 'Rolled back' status.log
 echo stock >profile
 sh ./apply.sh boot
-grep -q 'OK: 20' status.log
+grep -q 'OK: 22' status.log
 grep -q '^dimen/swipe_up_min_velocity_y_px_per_s=0$' active
-grep -q '^dimen/swipe_up_max_velocity_y_px_per_s=2600$' active
+grep -q '^dimen/swipe_up_max_velocity_y_px_per_s=900$' active
 grep -q '^dimen/max_depth_blur_radius_enhanced=0$' active
-grep -q '^dimen/swipe_up_rect_scale_stiffness_v2=144$' active
+grep -q '^dimen/swipe_up_rect_scale_stiffness_v2=225$' active
 cp active original
 sh ./action.sh
 cmp active original
 test "$(sh ./control.sh status | sed -n '2p')" = active
-sed -i 's/stiffness_v2=144/stiffness_v2=500/' active
+sed -i 's/stiffness_v2=225/stiffness_v2=500/' active
 test "$(sh ./control.sh status | sed -n '2p')" = inactive
 test "$(FAULT=stdout sh ./control.sh status | sed -n '2p')" = unknown
 sh ./apply.sh remove
@@ -120,7 +146,7 @@ echo 'PASS: alternative, ambiguous, missing and noisy HOME responses'
 sh ./apply.sh remove
 FAULT=transient sh ./apply.sh apply
 grep -q 'Retry .*Failed transaction' status.log
-grep -q 'OK: 20' status.log
+grep -q 'OK: 22' status.log
 sh ./apply.sh remove
 FAULT=stale sh ./apply.sh apply
 grep -q 'Expected 0.93, got 0.97' status.log
@@ -135,7 +161,7 @@ done
 echo 'PASS: private log isolation, Binder errors, stale reads and bounded rollback'
 
 MISSING=dimen/max_depth_blur_radius_enhanced sh ./control.sh apply
-grep -q 'OK: 19' status.log
+grep -q 'OK: 21' status.log
 sh ./apply.sh remove
 cat >dumpsys <<'MOCK'
 #!/bin/sh
@@ -150,3 +176,22 @@ test "$(sh ./control.sh frames)" = "since=34567
 total=601
 jank=14"
 echo 'PASS: Optional blur, frame statistics'
+
+sh ./apply.sh boot
+sh ./control.sh status | grep '^opening=missing$'
+test ! -f curves
+export MOUNTED=yes
+FAIL_OPEN=yes sh ./apply.sh apply
+sh ./control.sh status | grep '^opening=inactive$'
+test -f active && test ! -f curves
+PARTIAL=interpolator/emphasized_interpolator sh ./apply.sh apply
+test ! -f curves
+sh ./apply.sh boot
+grep 'Opening: both interpolators verified' status.log
+sh ./control.sh status | grep '^opening=active$'
+sh ./control.sh status | grep '^scale=0.5$'
+test -f curves
+sh ./apply.sh remove
+test ! -f curves
+test ! -f active
+echo 'PASS: missing mount, disabled and partial RRO, verification, scale detection, uninstall'

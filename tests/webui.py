@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which('chromium'))
     page = browser.new_page(viewport={'width':320,'height':660}, color_scheme='dark')
     page.set_default_timeout(3000)
-    page.add_init_script("""window.homeApp = 'com.android.launcher3/.Launcher'; window.calls = []; window.state = 'inactive';
+    page.add_init_script("""window.homeApp = 'com.android.launcher3/.Launcher'; window.opening = 'missing'; window.calls = []; window.state = 'inactive';
     window.ksu = {exec(cmd, opts, cb) {
         const action = cmd.split(' ').pop();
         calls.push(action);
@@ -15,15 +15,18 @@ with sync_playwright() as pw:
           const n = calls.filter(x => x === 'frames').length;
           window[cb](0, 'since=999\\ntotal='+(100*n)+'\\njank='+(4*n),''); return;
         }
-        if(action === 'apply') state = 'active';
-        setTimeout(() => window[cb](0, action === 'status' ? homeApp + '\\n' + state + '\\nOK' : 'OK',''), 20);
+        if(action === 'apply') {state = 'active'; opening = 'active';}
+        setTimeout(() => window[cb](0, action === 'status' ? homeApp + '\\n' + state + '\\nopening=' + opening + '\\nscale=0.5\\nOK' : 'OK',''), 20);
     }}""")
     root = Path(__file__).resolve().parents[1]/'module/webroot'
     page.route('https://motion.test/*', lambda route: route.fulfill(path=root / route.request.url.split('/')[-1]))
     page.goto('https://motion.test/index.html')
     page.wait_for_selector('#feedback:has-text("не действуют")')
     assert page.locator('[data-profile]').count() == 0
+    page.wait_for_selector('#opening:has-text("не видит оверлей")')
+    page.wait_for_selector('#scale:has-text("0.5×")')
     page.click('#apply')
+    page.wait_for_selector('#opening:has-text("обе кривые применены")')
     page.wait_for_selector('#feedback:has-text("7 основных")')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.click('#frames')

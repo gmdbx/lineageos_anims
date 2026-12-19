@@ -37,26 +37,40 @@ async function update(action) {
   controls.forEach(b => b.disabled = true);
   message(action === 'settings' ? 'Открываю настройки…' : action === 'restart' ? 'Перезапускаю Launcher3…' :
     action === 'status' ? 'Читаю настройки…' : 'Применяю настройки…');
-  let error, result;
+  byId('opening').textContent = '';
+  byId('scale').textContent = '';
+  let error;
   try {
-    if (action !== 'status') result = await run(action);
+    if (action !== 'status') await run(action);
   } catch (e) { error = e; }
   try {
-    const [home, current, ...lines] = (await run('status')).split('\n');
+    const [home, current, opening, scale, ...lines] = (await run('status')).split('\n');
     const pkg = home.split('/')[0];
     const canRestart = pkg === 'com.android.launcher3';
     byId('restart').disabled = !canRestart;
     byId('home').textContent = canRestart ? 'Выбран Launcher3 · ' + pkg :
       home === 'unknown' ? 'Android не сообщил домашний экран. Перезапуск недоступен.' :
       'Сейчас выбран ' + pkg + '. Изменения действуют только в Launcher3.';
+    const open = byId('opening');
+    open.classList.toggle('error', opening !== 'opening=active');
+    open.textContent = ({
+      'opening=active': 'Открытие · обе кривые применены.',
+      'opening=missing': 'Открытие · Android не видит оверлей. Проверь монтаж /product в SukiSU Nova и полностью перезагрузи телефон.',
+      'opening=inactive': 'Открытие · штатная кривая. Нажми «Применить повторно» и проверь журнал.'
+    })[opening] || 'Открытие · проверить кривые не удалось.';
+    if (/^scale=[0-9]+(?:[.][0-9]+)?$/.test(scale)) {
+      const factor = Number(scale.slice(6));
+      byId('scale').textContent = 'Длительность анимации Android · ' + factor + '×.' +
+        (factor < 1 ? ' Для проверки поставь 1× в настройках разработчика.' : '');
+    }
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';
     if (error && action === 'apply' && /Rolled back/.test(log)) {
       message('Проверка не прошла. Восстановлены штатные параметры.', true);
     } else if (error) message(error.message, true);
     else if (!canRestart) message('Для эффекта выбери Launcher3 домашним экраном.', true);
-    else if (current === 'active') message('Все 7 основных параметров подтверждены Android.');
-    else if (current === 'inactive') message('Настройки не действуют. Нажми «Применить повторно».', true);
+    else if (current === 'active') message('Сворачивание · 7 основных параметров подтверждены.');
+    else if (current === 'inactive') message('Параметры сворачивания не действуют. Нажми «Применить повторно».', true);
     else message('Не удалось проверить параметры. Открой журнал.', true);
     controls.forEach(b => b.disabled = false);
   } catch (e) {message(e.message, true);}

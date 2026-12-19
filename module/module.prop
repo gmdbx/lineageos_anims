@@ -1,6 +1,6 @@
 id=lineage_motion17
 name=Lineage Motion • Launcher3
-version=v1.0.0-beta6
-versionCode=105
+version=v1.0.0-beta7
+versionCode=106
 author=gmdbx
-description=Android 17 • Плавный возврат в иконку Launcher3. Применяется автоматически. WebUI — проверка и перезапуск.
+description=Android 17 • Раскрытие окна и возврат в иконку Launcher3. Для открытия нужен монтаж /product. Применяется автоматически. WebUI — проверка и перезапуск.
