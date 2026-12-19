@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sed 's|/system/bin/app_process|app_process|' module/apply.sh >"$tmp/apply.sh"
-cp module/home.sh module/control.sh "$tmp/"
+cp module/tuning.sh module/action.sh module/home.sh module/control.sh "$tmp/"
 cd "$tmp"
 export PATH="$tmp:$PATH"
 echo '#!/bin/sh
@@ -65,27 +65,23 @@ expect_failure MISSING=dimen/workspace_content_scale
 expect_failure REJECT=yes
 expect_failure BAD=yes
 grep -q 'Rolled back' status.log
-sh ./apply.sh next
-grep -q 'OK: 16' status.log
-grep -q 'scale=0.91' active
-sh ./apply.sh next
-grep -q 'OK: 19' status.log
-grep -q 'scale=0.97' active
+echo stock >profile
+sh ./apply.sh boot
+grep -q 'OK: 20' status.log
 grep -q '^dimen/swipe_up_min_velocity_y_px_per_s=0$' active
+grep -q '^dimen/swipe_up_max_velocity_y_px_per_s=2600$' active
 grep -q '^dimen/max_depth_blur_radius_enhanced=0$' active
-sh ./apply.sh boot
-test "$(cat profile)" = flow
-sh ./apply.sh next
-grep -q 'scale=0.94' active
-sh ./apply.sh boot
-grep -q 'scale=0.94' active
-sh ./apply.sh next
-test ! -f active
-MISSING=integer/config_allAppsOpenDuration sh ./apply.sh next
-grep -q 'OK: 15' status.log
+grep -q '^dimen/swipe_up_rect_scale_stiffness_v2=144$' active
+cp active original
+sh ./action.sh
+cmp active original
+test "$(sh ./control.sh status | sed -n '2p')" = active
+sed -i 's/stiffness_v2=144/stiffness_v2=500/' active
+test "$(sh ./control.sh status | sed -n '2p')" = inactive
+test "$(FAULT=stdout sh ./control.sh status | sed -n '2p')" = unknown
 sh ./apply.sh remove
 test ! -f active
-echo 'PASS: profiles, reboot, optional keys, rollback and compatibility guards'
+echo 'PASS: one mode, boot, action, live checks and removal'
 cat >am <<'MOCK'
 #!/bin/sh
 if [ "$1" = get-current-user ]; then echo "${USER_ID:-0}"; exit; fi
@@ -93,9 +89,8 @@ echo "$*" >> launches
 echo "Status: ${LAUNCH_STATUS:-ok}"
 MOCK
 chmod +x am
-for p in flow snap smooth stock; do
-    sh ./control.sh "$p"
-    test "$(sh ./control.sh status | sed -n '2p')" = "$p"
+for p in flow snap smooth stock next; do
+    if sh ./control.sh "$p"; then exit 1; fi
 done
 if HOME_APP=other sh ./control.sh restart; then exit 1; fi
 if USER_ID=10 sh ./control.sh restart; then exit 1; fi
@@ -109,9 +104,9 @@ grep -Fx 'start -W -S --user 0 -a android.intent.action.MAIN -c android.intent.c
 test "$(wc -l < launches)" = 1
 if LAUNCH_STATUS=timeout sh ./control.sh restart; then exit 1; fi
 echo 'PASS: WebUI commands and guarded Launcher3 restart'
-CUSTOM_HOME='No activity found' sh ./control.sh smooth
+CUSTOM_HOME='No activity found' sh ./control.sh apply
 grep -q 'HOME: unknown' status.log
-HOME_APP=other sh ./control.sh snap
+HOME_APP=other sh ./control.sh apply
 grep -q 'HOME: other/.Launcher' status.log
 for out in 'No activity found' 'android/.ResolverActivity' 'com.android.launcher3/.Launcher\nother/.Home' 'com.android.launcher3.extra/.Home'; do
     if CUSTOM_HOME="$out" sh ./control.sh restart; then exit 1; fi
@@ -122,28 +117,26 @@ test "$(wc -l < launches)" = 3
 sh ./control.sh settings
 grep -Fx 'start --user 0 -a android.settings.HOME_SETTINGS' launches
 echo 'PASS: alternative, ambiguous, missing and noisy HOME responses'
-FAULT=transient sh ./apply.sh smooth
+sh ./apply.sh remove
+FAULT=transient sh ./apply.sh apply
 grep -q 'Retry .*Failed transaction' status.log
-grep -q 'OK: 16' status.log
-test "$(cat profile)" = smooth
-sh ./apply.sh stock
-FAULT=stale sh ./apply.sh snap
-grep -q 'Expected 0.94, got 0.97' status.log
-test "$(cat profile)" = snap
+grep -q 'OK: 20' status.log
+sh ./apply.sh remove
+FAULT=stale sh ./apply.sh apply
+grep -q 'Expected 0.93, got 0.97' status.log
 for fault in persistent stdout; do
-    sh ./apply.sh stock
-    if FAULT="$fault" sh ./apply.sh smooth; then exit 1; fi
+    sh ./apply.sh remove
+    if FAULT="$fault" sh ./apply.sh apply; then exit 1; fi
     test ! -f active
     test "$(grep -c '^Retry ' status.log)" = 2
     grep -q 'Read failed' status.log
     grep -q 'Rolled back' status.log
-    test "$(cat profile)" = stock
 done
 echo 'PASS: private log isolation, Binder errors, stale reads and bounded rollback'
 
-MISSING=dimen/max_depth_blur_radius_enhanced sh ./control.sh flow
-grep -q 'OK: 18' status.log
-sh ./control.sh stock
+MISSING=dimen/max_depth_blur_radius_enhanced sh ./control.sh apply
+grep -q 'OK: 19' status.log
+sh ./apply.sh remove
 cat >dumpsys <<'MOCK'
 #!/bin/sh
 [ "$*" = "gfxinfo com.android.launcher3" ] || exit 1
@@ -156,4 +149,4 @@ chmod +x dumpsys
 test "$(sh ./control.sh frames)" = "since=34567
 total=601
 jank=14"
-echo 'PASS: Flow, optional blur, frame statistics'
+echo 'PASS: Optional blur, frame statistics'

@@ -17,13 +17,36 @@ case "$1" in
     status)
         home=$(resolve_home)
         echo "${home:-unknown}"
-        if [ -f profile ]; then cat profile; else echo unknown; fi
-        if [ -f status.log ]; then tail -n 16 status.log; fi
+        . ./tuning.sh
+        pkg=com.android.launcher3
+        state=active
+        details=""
+        for pair in $core; do
+            key=${pair%=*}
+            want=${pair#*=}
+            got=$(cmd overlay lookup --user 0 "$pkg" "$pkg:$key" </dev/null 2>&1)
+            rc=$?
+            if [ "$rc" != 0 ]; then
+                state=unknown
+                details="Ошибка чтения $key ($rc)"
+                break
+            fi
+            case "$got" in
+                "$want"|"$want.0") ;;
+                ''|*[!0-9.]*) state=unknown; details="Нет значения $key"; break ;;
+                *) state=inactive; details="$key = $got, ожидалось $want"; break ;;
+            esac
+        done
+        echo "$state"
+        [ -z "$details" ] || echo "$details"
+        echo "Последнее применение"
+
+        if [ -f status.log ]; then tail -n 28 status.log; fi
         ;;
-    flow|smooth|snap|stock)
+    apply)
         sh "$PWD/apply.sh" "$1"
         result=$?
-        tail -n 16 status.log
+        tail -n 28 status.log
         exit "$result"
         ;;
     restart)

@@ -1,13 +1,11 @@
 'use strict';
 const byId = id => document.getElementById(id);
-const profiles = [...document.querySelectorAll('[data-profile]')];
-const names = {flow:'Flow',smooth:'Smooth', snap:'Snap', stock:'Stock'};
-const controls = [...profiles, byId('settings'), byId('frames')];
+const controls = [byId('apply'), byId('settings'), byId('frames')];
 let seq = 0, busy = false;
 
 function run(action) {
   return new Promise((resolve, reject) => {
-    if (!['flow','frames','smooth','snap','stock','status','restart','settings'].includes(action)) throw Error('Неизвестная команда');
+    if (!['apply','frames','status','restart','settings'].includes(action)) throw Error('Неизвестная команда');
     if (!window.ksu?.exec) throw Error('Открой настройки из SukiSU Nova или KernelSU.');
     const callback = 'lineageMotionResult' + (++seq);
     const cleanup = () => {clearTimeout(timer); delete window[callback];};
@@ -38,7 +36,7 @@ async function update(action) {
   byId('restart').disabled = true;
   controls.forEach(b => b.disabled = true);
   message(action === 'settings' ? 'Открываю настройки…' : action === 'restart' ? 'Перезапускаю Launcher3…' :
-    action === 'status' ? 'Читаю настройки…' : 'Применяю профиль…');
+    action === 'status' ? 'Читаю настройки…' : 'Применяю настройки…');
   let error, result;
   try {
     if (action !== 'status') result = await run(action);
@@ -53,13 +51,13 @@ async function update(action) {
       'Сейчас выбран ' + pkg + '. Изменения действуют только в Launcher3.';
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';
-    profiles.forEach(b => b.setAttribute('aria-pressed', String(current === b.dataset.profile)));
-    if (error && /Rolled back/.test(log)) {
-      message('Не удалось подтвердить значения. Восстановлен Stock. Подробности в журнале.', true);
+    if (error && action === 'apply' && /Rolled back/.test(log)) {
+      message('Проверка не прошла. Восстановлены штатные параметры.', true);
     } else if (error) message(error.message, true);
-    else if (action === 'restart') message(result);
-    else if (/ERROR:|Verification failed|Boot timeout/.test(log)) message('Применение не удалось. Проверь журнал ниже.', true);
-    else message(Object.hasOwn(names,current) ? 'Выбран профиль ' + names[current] : 'Выбери профиль для применения.');
+    else if (!canRestart) message('Для эффекта выбери Launcher3 домашним экраном.', true);
+    else if (current === 'active') message('Все 7 основных параметров подтверждены Android.');
+    else if (current === 'inactive') message('Настройки не действуют. Нажми «Применить повторно».', true);
+    else message('Не удалось проверить параметры. Открой журнал.', true);
     controls.forEach(b => b.disabled = false);
   } catch (e) {message(e.message, true);}
   finally {busy = false;}
@@ -102,7 +100,7 @@ measure.onclick = async () => {
     restart.disabled = wasDisabled;
   }
 };
-profiles.forEach(b => b.onclick = () => update(b.dataset.profile));
+byId('apply').onclick = () => update('apply');
 const dialog = document.querySelector('dialog');
 byId('settings').onclick = () => update('settings');
 byId('restart').onclick = () => dialog.showModal();

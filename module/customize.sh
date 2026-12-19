@@ -7,4 +7,4 @@ for script in service action apply uninstall control; do
     set_perm "$MODPATH/$script.sh" 0 0 0755
 done
 ui_print "Lineage Motion • reboot to enable WebUI"
-ui_print "WebUI: profiles and Launcher3 restart. Action: cycle profiles."
+ui_print "WebUI: status and Launcher3 restart. Action: reapply."

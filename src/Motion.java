@@ -22,7 +22,10 @@ public final class Motion {
             for (String arg : args) {
                 String[] pair = arg.split("=", 2);
                 String resource = "com.android.launcher3:" + pair[0];
-                if (pair[0].equals("dimen/swipe_up_min_velocity_x_px_per_s")
+                if (pair[0].equals("dimen/swipe_up_max_velocity_y_px_per_s")) {
+                    if (!"2600".equals(pair[1])) throw new IllegalArgumentException(arg);
+                    setInt.invoke(data, resource, 16, 2600, null);
+                } else if (pair[0].equals("dimen/swipe_up_min_velocity_x_px_per_s")
                         || pair[0].equals("dimen/swipe_up_min_velocity_y_px_per_s")) {
                     if (!"0".equals(pair[1])) throw new IllegalArgumentException(arg);
                     setInt.invoke(data, resource, 16, 0, null); // Launcher reads these with getInt.
