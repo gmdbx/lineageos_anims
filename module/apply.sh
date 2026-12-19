@@ -37,11 +37,10 @@ if [ "$profile" = stock ]; then
     exit 0
 fi
 [ "$(getprop ro.build.version.sdk)" = 37 ] || fail "Requires Android 17"
-home=$(cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1)
-case "$home" in
-    "$pkg"/*) ;;
-    *) fail "Set Launcher3 as default home for user 0 and reboot" ;;
-esac
+# The overlay always targets Launcher3, independent of the selected HOME app.
+. ./home.sh
+home=$(resolve_home)
+echo "HOME: ${home:-unknown}"
 case "$profile" in
     smooth)
         scale=0.91; x=340; y=310; z=365; xyD=0.89; zD=0.94

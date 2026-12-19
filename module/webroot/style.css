@@ -23,3 +23,4 @@ dialog{background:var(--card);color:inherit;border:0;border-radius:24px;padding:
 dialog h2{margin-top:0}dialog::backdrop{background:#0007}
 dialog div{justify-content:flex-end;flex-wrap:wrap;margin-top:20px;gap:4px}
 dialog button{color:var(--accent);font-size:14px;padding:12px}
+#settings{background:var(--active);color:var(--text);margin:10px 0 16px;font-size:14px}#home{overflow-wrap:anywhere}

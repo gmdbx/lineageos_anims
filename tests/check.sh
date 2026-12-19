@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sed 's|/system/bin/app_process|app_process|' module/apply.sh >"$tmp/apply.sh"
-cp module/control.sh "$tmp/"
+cp module/home.sh module/control.sh "$tmp/"
 cd "$tmp"
 export PATH="$tmp:$PATH"
 echo '#!/bin/sh
@@ -14,6 +14,7 @@ echo '#!/bin/sh
 exit 0' >sleep
 cat >cmd <<'MOCK'
 #!/bin/sh
+if [ "$1" = package ] && [ -n "$CUSTOM_HOME" ]; then printf "%b\n" "$CUSTOM_HOME"; exit; fi
 if [ "$1" = package ]; then echo "${HOME_APP:-com.android.launcher3}/.Launcher"; exit; fi
 [ "$2" = lookup ] || exit 1
 key=${6#*:}
@@ -36,7 +37,6 @@ expect_failure() {
     test ! -f active
 }
 expect_failure SDK=36
-expect_failure HOME_APP=other
 expect_failure MISSING=dimen/workspace_content_scale
 expect_failure REJECT=yes
 expect_failure BAD=yes
@@ -64,7 +64,7 @@ MOCK
 chmod +x am
 for p in snap smooth stock; do
     sh ./control.sh "$p"
-    test "$(sh ./control.sh status | sed -n '1p')" = "$p"
+    test "$(sh ./control.sh status | sed -n '2p')" = "$p"
 done
 if HOME_APP=other sh ./control.sh restart; then exit 1; fi
 if USER_ID=10 sh ./control.sh restart; then exit 1; fi
@@ -78,3 +78,16 @@ grep -Fx 'start -W -S --user 0 -a android.intent.action.MAIN -c android.intent.c
 test "$(wc -l < launches)" = 1
 if LAUNCH_STATUS=timeout sh ./control.sh restart; then exit 1; fi
 echo 'PASS: WebUI commands and guarded Launcher3 restart'
+CUSTOM_HOME='No activity found' sh ./control.sh smooth
+grep -q 'HOME: unknown' status.log
+HOME_APP=other sh ./control.sh snap
+grep -q 'HOME: other/.Launcher' status.log
+for out in 'No activity found' 'android/.ResolverActivity' 'com.android.launcher3/.Launcher\nother/.Home' 'com.android.launcher3.extra/.Home'; do
+    if CUSTOM_HOME="$out" sh ./control.sh restart; then exit 1; fi
+done
+test "$(wc -l < launches)" = 2
+CUSTOM_HOME='priority=0\n   com.android.launcher3/.Launcher\r\nwarning' sh ./control.sh restart
+test "$(wc -l < launches)" = 3
+sh ./control.sh settings
+grep -Fx 'start --user 0 -a android.settings.HOME_SETTINGS' launches
+echo 'PASS: alternative, ambiguous, missing and noisy HOME responses'
