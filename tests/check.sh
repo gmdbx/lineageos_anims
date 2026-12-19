@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sed 's|/system/bin/app_process|app_process|' module/apply.sh >"$tmp/apply.sh"
+cp module/control.sh "$tmp/"
 cd "$tmp"
 export PATH="$tmp:$PATH"
 echo '#!/bin/sh
@@ -54,3 +55,26 @@ grep -q 'OK: 15' status.log
 sh ./apply.sh remove
 test ! -f active
 echo 'PASS: profiles, reboot, optional keys, rollback and compatibility guards'
+cat >am <<'MOCK'
+#!/bin/sh
+if [ "$1" = get-current-user ]; then echo "${USER_ID:-0}"; exit; fi
+echo "$*" >> launches
+echo "Status: ${LAUNCH_STATUS:-ok}"
+MOCK
+chmod +x am
+for p in snap smooth stock; do
+    sh ./control.sh "$p"
+    test "$(sh ./control.sh status | sed -n '1p')" = "$p"
+done
+if HOME_APP=other sh ./control.sh restart; then exit 1; fi
+if USER_ID=10 sh ./control.sh restart; then exit 1; fi
+if sh ./control.sh invalid; then exit 1; fi
+touch disable
+if sh ./control.sh restart; then exit 1; fi
+rm disable
+test ! -f launches
+sh ./control.sh restart
+grep -Fx 'start -W -S --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME -n com.android.launcher3/.Launcher' launches
+test "$(wc -l < launches)" = 1
+if LAUNCH_STATUS=timeout sh ./control.sh restart; then exit 1; fi
+echo 'PASS: WebUI commands and guarded Launcher3 restart'

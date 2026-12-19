@@ -1,6 +1,6 @@
 id=lineage_motion17
 name=Lineage Motion • Launcher3
-version=v1.0.0-beta1
-versionCode=100
+version=v1.0.0-beta2
+versionCode=101
 author=gmdbx
-description=Android 17 • Action cycles Smooth / Snap / Stock. Launcher3 only.
+description=Android 17 • WebUI ⟨⟩ — профили анимаций и перезапуск Launcher3. Action — смена профиля.

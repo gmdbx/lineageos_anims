@@ -16,6 +16,7 @@ fail() { echo "ERROR: $*"; exit 1; }
 profile=smooth
 if [ -f profile ]; then profile=$(cat profile); fi
 case "$1" in
+    smooth|snap|stock) profile=$1 ;;
     next)
         case "$profile" in
             smooth) profile=snap ;;

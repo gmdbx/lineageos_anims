@@ -14,10 +14,10 @@ for script in module/*.sh; do sh -n "$script"; done
 python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-with ZipFile('LineageMotion17-v1.0.0-beta1.zip', 'w') as archive:
-    for path in sorted(Path('module').iterdir()) + [Path('build/classes.dex')]:
-        info = ZipInfo('motion.dex' if path.suffix == '.dex' else path.name)
+with ZipFile('LineageMotion17-v1.0.0-beta2.zip', 'w') as archive:
+    for path in sorted(p for p in Path("module").rglob("*") if p.is_file()) + [Path('build/classes.dex')]:
+        info = ZipInfo('motion.dex' if path.suffix == '.dex' else path.relative_to("module").as_posix())
         info.external_attr = (0o100755 if path.suffix == '.sh' else 0o100644) << 16
         archive.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
 PY
-sha256sum LineageMotion17-v1.0.0-beta1.zip
+sha256sum LineageMotion17-v1.0.0-beta2.zip
