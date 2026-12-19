@@ -1,0 +1,20 @@
+name: Attach verified KernelSU ZIP
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/attach-beta6.yml']
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and attach v1.0.0-beta6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          zip=LineageMotion17-v1.0.0-beta6.zip
+          gh api --jq .content "repos/gmdbx/lineageos_anims/contents/$zip?ref=18cbffec46499f064effed9fdf99d03cc4005a0d" | base64 -d > "$zip"
+          echo "6b356e9f3d1759957fbca56c53038090566eb9ccb4414e1b16ce7edc4ed6942d  $zip" | sha256sum -c -
+          gh release upload v1.0.0-beta6 "$zip" -R gmdbx/lineageos_anims
