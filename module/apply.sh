@@ -17,6 +17,13 @@ read_resource() {
     while :; do
         value=$(cmd overlay lookup --user 0 "$pkg" "$pkg:$key" </dev/null 2>&1)
         rc=$?
+        # Android reports dimensions as e.g. 32.0dip or 0.0px.
+        if [ "$key" = dimen/max_depth_blur_radius_enhanced ]; then
+            case "$value" in
+                *px|*dip|*dp) value=${value%px}; value=${value%dip}; value=${value%dp} ;;
+                *) value="Unexpected dimension: $value" ;;
+            esac
+        fi
         case "$value" in
             ''|*[!0-9.]*|*.*.*|.*|*.) valid=no ;;
             *) valid=yes ;;
@@ -51,10 +58,11 @@ fail() { echo "ERROR: $*"; exit 1; }
 profile=smooth
 if [ -f profile ]; then profile=$(cat profile); fi
 case "$1" in
-    smooth|snap|stock) profile=$1 ;;
+    flow|smooth|snap|stock) profile=$1 ;;
     next)
         case "$profile" in
-            smooth) profile=snap ;;
+            smooth) profile=flow ;;
+            flow) profile=snap ;;
             snap) profile=stock ;;
             *) profile=smooth ;;
         esac ;;
@@ -77,6 +85,9 @@ fi
 home=$(resolve_home)
 echo "HOME: ${home:-unknown}"
 case "$profile" in
+    flow)
+        scale=0.97; x=365; y=365; z=365; xyD=1; zD=1
+        folder=260; drawer=480; close=360; page=600; dismiss=760 ;;
     smooth)
         scale=0.91; x=340; y=310; z=365; xyD=0.89; zD=0.94
         folder=285; drawer=440; close=340; page=520; dismiss=650 ;;
@@ -102,6 +113,16 @@ for pair in integer/config_materialFolderExpandDuration=$folder \
     dimen/dismiss_task_trans_y_stiffness=$dismiss dimen/expressive_dismiss_task_trans_y_stiffness=$dismiss; do
     if read_resource "${pair%=*}" ""; then set -- "$@" "$pair"; else echo "Skipped ${pair%=*}"; fi
 done
+if [ "$profile" = flow ]; then
+    for extra in dimen/swipe_up_min_velocity_x_px_per_s dimen/swipe_up_min_velocity_y_px_per_s dimen/max_depth_blur_radius_enhanced; do
+        if read_resource "$extra" ""; then
+            set -- "$@" "$extra=0"
+            echo "Flow: $extra=0"
+        else
+            echo "Skipped $extra"
+        fi
+    done
+fi
 run_motion "$@" || fail "Overlay transaction failed"
 sleep 1
 for pair do

@@ -22,7 +22,15 @@ public final class Motion {
             for (String arg : args) {
                 String[] pair = arg.split("=", 2);
                 String resource = "com.android.launcher3:" + pair[0];
-                if (pair[0].startsWith("dimen/")) {
+                if (pair[0].equals("dimen/swipe_up_min_velocity_x_px_per_s")
+                        || pair[0].equals("dimen/swipe_up_min_velocity_y_px_per_s")) {
+                    if (!"0".equals(pair[1])) throw new IllegalArgumentException(arg);
+                    setInt.invoke(data, resource, 16, 0, null); // Launcher reads these with getInt.
+                } else if (pair[0].equals("dimen/max_depth_blur_radius_enhanced")) {
+                    if (!"0".equals(pair[1])) throw new IllegalArgumentException(arg);
+                    overlay.getMethod("setResourceValue", String.class, float.class, int.class, String.class)
+                            .invoke(data, resource, 0f, 0, null); // COMPLEX_UNIT_PX
+                } else if (pair[0].startsWith("dimen/")) {
                     float v = Float.parseFloat(pair[1]);
                     if (!(v > 0 && v <= 3000)) throw new IllegalArgumentException(arg);
                     setFloat.invoke(data, resource, v, null);

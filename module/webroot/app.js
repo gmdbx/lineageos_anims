@@ -1,13 +1,13 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const profiles = [...document.querySelectorAll('[data-profile]')];
-const names = {smooth:'Smooth', snap:'Snap', stock:'Stock'};
-const controls = [...profiles, byId('settings')];
+const names = {flow:'Flow',smooth:'Smooth', snap:'Snap', stock:'Stock'};
+const controls = [...profiles, byId('settings'), byId('frames')];
 let seq = 0, busy = false;
 
 function run(action) {
   return new Promise((resolve, reject) => {
-    if (!['smooth','snap','stock','status','restart','settings'].includes(action)) throw Error('Неизвестная команда');
+    if (!['flow','frames','smooth','snap','stock','status','restart','settings'].includes(action)) throw Error('Неизвестная команда');
     if (!window.ksu?.exec) throw Error('Открой настройки из SukiSU Nova или KernelSU.');
     const callback = 'lineageMotionResult' + (++seq);
     const cleanup = () => {clearTimeout(timer); delete window[callback];};
@@ -33,6 +33,7 @@ function message(text, error = false) {
 
 async function update(action) {
   if (busy) return;
+  if (action !== 'status') {clearSample(); report.textContent = '';}
   busy = true;
   byId('restart').disabled = true;
   controls.forEach(b => b.disabled = true);
@@ -64,6 +65,43 @@ async function update(action) {
   finally {busy = false;}
 }
 
+let baseline = null;
+const measure = byId('frames');
+const report = byId('report');
+function clearSample() {
+  baseline = null;
+  measure.textContent = 'Начать замер';
+}
+measure.onclick = async () => {
+  if (busy) return;
+  busy = true;
+  controls.forEach(b => b.disabled = true);
+  const restart = byId('restart'), wasDisabled = restart.disabled;
+  restart.disabled = true;
+  try {
+    const raw = await run('frames');
+    const fields = Object.fromEntries(raw.trim().split('\n').map(line => line.split('=')));
+    const total = Number(fields.total), jank = Number(fields.jank);
+    if (!fields.since || !Number.isInteger(total) || !Number.isInteger(jank))
+      throw Error('Android не вернул статистику Launcher3.');
+    if (!baseline) {
+      baseline = {total,jank,since:fields.since};
+      measure.textContent = 'Завершить замер';
+      report.textContent = 'Замер начат. Оставь WebUI открытым в фоне.';
+    } else {
+      const n = total - baseline.total, missed = jank - baseline.jank;
+      if (baseline.since !== fields.since || n < 0 || missed < 0 || missed > n)
+        throw Error('Счётчики изменились. Начни новый замер.');
+      report.textContent = n ? 'Кадры с задержкой: ' + missed + ' из ' + n + ' (' + (100*missed/n).toFixed(1) + '%).' : 'Новых кадров нет. Повтори замер.';
+      clearSample();
+    }
+  } catch (e) {clearSample(); report.textContent = e.message;}
+  finally {
+    busy = false;
+    controls.forEach(b => b.disabled = false);
+    restart.disabled = wasDisabled;
+  }
+};
 profiles.forEach(b => b.onclick = () => update(b.dataset.profile));
 const dialog = document.querySelector('dialog');
 byId('settings').onclick = () => update('settings');

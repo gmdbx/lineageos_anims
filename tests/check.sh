@@ -26,6 +26,10 @@ for fd in 0 1 2; do
 done
 key=${6#*:}
 [ "$key" != "$MISSING" ] || exit 1
+if [ "$key" = dimen/max_depth_blur_radius_enhanced ]; then
+    if grep -q "^$key=0$" active 2>/dev/null; then echo 0.0px; else echo 32.0dip; fi
+    exit 0
+fi
 if [ -f active ]; then
     if [ "$key" = dimen/workspace_content_scale ]; then
         case "$FAULT" in
@@ -41,7 +45,7 @@ if [ -f active ]; then
         esac
     fi
     [ "$BAD" = yes ] && { echo 999; exit; }
-    grep "^$key=" active | cut -d= -f2
+    if grep -q "^$key=" active; then grep "^$key=" active | cut -d= -f2; else echo 1; fi
 else echo 1; fi
 MOCK
 cat >app_process <<'MOCK'
@@ -65,6 +69,13 @@ sh ./apply.sh next
 grep -q 'OK: 16' status.log
 grep -q 'scale=0.91' active
 sh ./apply.sh next
+grep -q 'OK: 19' status.log
+grep -q 'scale=0.97' active
+grep -q '^dimen/swipe_up_min_velocity_y_px_per_s=0$' active
+grep -q '^dimen/max_depth_blur_radius_enhanced=0$' active
+sh ./apply.sh boot
+test "$(cat profile)" = flow
+sh ./apply.sh next
 grep -q 'scale=0.94' active
 sh ./apply.sh boot
 grep -q 'scale=0.94' active
@@ -82,7 +93,7 @@ echo "$*" >> launches
 echo "Status: ${LAUNCH_STATUS:-ok}"
 MOCK
 chmod +x am
-for p in snap smooth stock; do
+for p in flow snap smooth stock; do
     sh ./control.sh "$p"
     test "$(sh ./control.sh status | sed -n '2p')" = "$p"
 done
@@ -129,3 +140,20 @@ for fault in persistent stdout; do
     test "$(cat profile)" = stock
 done
 echo 'PASS: private log isolation, Binder errors, stale reads and bounded rollback'
+
+MISSING=dimen/max_depth_blur_radius_enhanced sh ./control.sh flow
+grep -q 'OK: 18' status.log
+sh ./control.sh stock
+cat >dumpsys <<'MOCK'
+#!/bin/sh
+[ "$*" = "gfxinfo com.android.launcher3" ] || exit 1
+echo 'Stats since: 34567ns'
+echo 'Total frames rendered: 601'
+echo 'Janky frames: 14 (2.33%)'
+echo 'Janky frames (legacy): 32 (5.32%)'
+MOCK
+chmod +x dumpsys
+test "$(sh ./control.sh frames)" = "since=34567
+total=601
+jank=14"
+echo 'PASS: Flow, optional blur, frame statistics'

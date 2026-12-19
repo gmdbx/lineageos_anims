@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="style.css">
 <main>
 <header><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><rect width="48" height="48" rx="16" fill="currentColor"/><path d="M9 29C15 29 18 12 27 12S32 29 39 29M9 35C17 35 19 21 25 21S29 35 39 35" fill="none" stroke="var(--on)" stroke-width="3" stroke-linecap="round"/></svg>
-<div><small>ANDROID 17 · BETA 4</small><h1>Lineage Motion</h1></div></header>
+<div><small>ANDROID 17 · BETA 5</small><h1>Lineage Motion</h1></div></header>
 <h2>Профиль анимаций</h2>
 <div class="profiles">
+<button data-profile="flow" disabled><b>Flow</b><span>Мягкий старт и меньше размытия</span></button>
 <button data-profile="smooth" disabled><b>Smooth</b><span>Плавный возврат к иконке</span></button>
 <button data-profile="snap" disabled><b>Snap</b><span>Быстрый возврат с пружиной</span></button>
 <button data-profile="stock" disabled><b>Stock</b><span>Штатные анимации LineageOS</span></button>
@@ -20,6 +21,10 @@
 <button id="settings" disabled>Выбрать домашний экран ↗</button>
 <p>Если изменения не видны, перезапусти Launcher3. Откроется домашний экран.</p>
 <button id="restart" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6v6h-6M20 12a8 8 0 1 0-2 6"/></svg>Перезапустить лаунчер</button>
+<h2>Проверка плавности</h2>
+<p>Начни замер, несколько раз открой и сверни приложение, затем вернись сюда. Считаются только кадры Launcher3.</p>
+<button id="frames" disabled>Начать замер</button>
+<p id="report" role="status"></p>
 <details><summary>Журнал применения</summary><pre id="log"></pre></details>
 <dialog aria-labelledby="question"><h2 id="question">Перезапустить Launcher3?</h2>
 <p>Рабочий стол на мгновение исчезнет. Телефон не перезагрузится.</p>

@@ -4,6 +4,13 @@ fail() { echo "$*" >&2; exit 1; }
 [ ! -f disable ] && [ ! -f remove ] && [ ! -f update ] || fail "Включи модуль и перезагрузи телефон."
 . ./home.sh
 case "$1" in
+    frames)
+        # Read only aggregated Launcher3 counters. Never reset system stats.
+        dumpsys gfxinfo com.android.launcher3 </dev/null 2>/dev/null |
+            sed -n -e 's/^[[:space:]]*Stats since: *\([0-9][0-9]*\).*/since=\1/p' \
+              -e 's/^[[:space:]]*Total frames rendered: *\([0-9][0-9]*\).*/total=\1/p' \
+              -e 's/^[[:space:]]*Janky frames: *\([0-9][0-9]*\).*/jank=\1/p'
+        ;;
     settings)
         am start --user 0 -a android.settings.HOME_SETTINGS
         ;;
@@ -13,7 +20,7 @@ case "$1" in
         if [ -f profile ]; then cat profile; else echo unknown; fi
         if [ -f status.log ]; then tail -n 16 status.log; fi
         ;;
-    smooth|snap|stock)
+    flow|smooth|snap|stock)
         sh "$PWD/apply.sh" "$1"
         result=$?
         tail -n 16 status.log

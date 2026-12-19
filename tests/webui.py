@@ -11,17 +11,24 @@ with sync_playwright() as pw:
     window.ksu = {exec(cmd, opts, cb) {
         const action = cmd.split(' ').pop();
         calls.push(action);
-        if(['smooth','snap','stock'].includes(action)) profile = action;
+        if(action === 'frames') {
+          const n = calls.filter(x => x === 'frames').length;
+          window[cb](0, 'since=999\\ntotal='+(100*n)+'\\njank='+(4*n),''); return;
+        }
+        if(['flow','smooth','snap','stock'].includes(action)) profile = action;
         setTimeout(() => window[cb](0, action === 'status' ? homeApp + '\\n' + profile + '\\nOK' : 'OK',''), 20);
     }}""")
     root = Path(__file__).resolve().parents[1]/'module/webroot'
     page.route('https://motion.test/*', lambda route: route.fulfill(path=root / route.request.url.split('/')[-1]))
     page.goto('https://motion.test/index.html')
     page.wait_for_selector('[data-profile=smooth][aria-pressed=true]')
-    for p in ['snap','stock','smooth']:
+    for p in ['flow','snap','stock','smooth']:
         page.click(f'[data-profile={p}]')
         page.wait_for_selector(f'[data-profile={p}][aria-pressed=true]')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.click('#frames')
+    page.click('#frames')
+    page.wait_for_selector('#report:has-text("4 из 100")')
     page.click('#restart')
     page.click('#cancel')
     assert 'restart' not in page.evaluate('calls')
