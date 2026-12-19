@@ -67,13 +67,15 @@ async function update(action) {
       byId('scale').textContent = 'Длительность анимации Android · ' + factor + '×.';
     }
     const states = {used:'сработало', ready:'ожидает жеста', off:'несовместимо', unknown:'нет данных'};
-    const [launch, close] = lines[0]?.startsWith('hooks=') ? lines.shift().slice(6).split(',') : [];
+    const [launch, close, handoff] = lines[0]?.startsWith('hooks=') ? lines.shift().slice(6).split(',') : [];
     const hook = byId('hook');
-    if ((!launch || launch === 'unknown') && (!close || close === 'unknown')) {
-      hook.textContent = 'Нет подтверждения. Включи APK Lineage Motion Fix для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
+    if ([launch,close,handoff].every(s => !s || s === 'unknown')) {
+      hook.textContent = 'Нет подтверждения. Обнови APK Lineage Motion Fix до beta10 и включи его для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
     } else {
       hook.textContent = 'Открытие · ' + (states[launch] || states.unknown) + '. Сворачивание · ' + (states[close] || states.unknown) + '.';
-      if (launch === 'off' || close === 'off') hook.textContent += ' Проверь журнал LSPosed.';
+      const dragState = {used:'коррекция применена', pass:'без коррекции', ready:'ожидает жеста', off:'несовместимо'};
+      hook.textContent += ' Начало свайпа · ' + (dragState[handoff] || 'нет данных') + '.';
+      if (launch === 'off' || close === 'off' || handoff === 'off') hook.textContent += ' Проверь журнал LSPosed.';
     }
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';

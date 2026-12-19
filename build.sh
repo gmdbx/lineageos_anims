@@ -32,11 +32,11 @@ for script in module/*.sh; do sh -n "$script"; done
 python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-with ZipFile('LineageMotion17-v1.0.0-beta9.zip', 'w') as archive:
+with ZipFile('LineageMotion17-v1.0.0-beta10.zip', 'w') as archive:
     for path in sorted(p for p in Path("module").rglob("*") if p.is_file()) + [Path('build/classes.dex'), Path('build/LineageMotion17.apk')]:
         info = ZipInfo('motion.dex' if path.suffix == '.dex' else 'system/product/overlay/LineageMotion17.apk' if path.suffix == '.apk' else path.relative_to("module").as_posix())
         info.external_attr = (0o100755 if path.suffix == '.sh' else 0o100644) << 16
         archive.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
 PY
-sha256sum LineageMotion17-v1.0.0-beta9.zip
+sha256sum LineageMotion17-v1.0.0-beta10.zip
 sh addon/build.sh

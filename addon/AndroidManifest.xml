@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.gmdbx.lineagemotion.hooks" android:versionCode="108"
-    android:versionName="1.0.0-beta9">
+    package="io.github.gmdbx.lineagemotion.hooks" android:versionCode="109"
+    android:versionName="1.0.0-beta10">
     <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
     <application android:label="Lineage Motion Fix" android:allowBackup="false">
         <meta-data android:name="xposedmodule" android:value="true" />

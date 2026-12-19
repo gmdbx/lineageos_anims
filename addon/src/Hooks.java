@@ -19,7 +19,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
 public final class Hooks implements IXposedHookLoadPackage {
     private static final String HOME = "com.android.launcher3";
-    private static final String TAG = "LineageMotion9";
+    static final String TAG = "LineageMotion10";
 
     @Override public void handleLoadPackage(LoadPackageParam p) {
         if (!HOME.equals(p.packageName) || !HOME.equals(p.processName)
@@ -52,9 +52,14 @@ public final class Hooks implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             failure("home", t);
         }
+        try {
+            new GestureHooks(p.classLoader).install();
+        } catch (Throwable t) {
+            failure("handoff", t);
+        }
     }
 
-    private static void failure(String part, Throwable t) {
+    static void failure(String part, Throwable t) {
         Log.w(TAG, part + ".off " + t.getClass().getSimpleName());
         XposedBridge.log(TAG + " " + part + " unavailable: " + t);
     }

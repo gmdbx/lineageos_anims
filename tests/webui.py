@@ -16,7 +16,7 @@ with sync_playwright() as pw:
           window[cb](0, 'since=999\\ntotal='+(100*n)+'\\njank='+(4*n),''); return;
         }
         if(action === 'apply') {state = 'active'; opening = 'active';}
-        setTimeout(() => window[cb](0, action === 'status' ? homeApp + '\\n' + state + '\\nopening=' + opening + '\\nscale=0.5\\nhooks=used,ready\\nOK' : 'OK',''), 20);
+        setTimeout(() => window[cb](0, action === 'status' ? homeApp + '\\n' + state + '\\nopening=' + opening + '\\nscale=0.5\\nhooks=used,ready,used\\nOK' : 'OK',''), 20);
     }}""")
     root = Path(__file__).resolve().parents[1]/'module/webroot'
     page.route('https://motion.test/*', lambda route: route.fulfill(path=root / route.request.url.split('/')[-1]))
@@ -26,6 +26,7 @@ with sync_playwright() as pw:
     page.wait_for_selector('#opening:has-text("не видит оверлей")')
     page.wait_for_selector('#scale:has-text("0.5×")')
     page.wait_for_selector('#hook:has-text("Открытие · сработало. Сворачивание · ожидает жеста.")')
+    page.wait_for_selector('#hook:has-text("Начало свайпа · коррекция применена")')
     for state, text in [('mount_failed','метамодуль'), ('unregistered','не зарегистрировал'), ('invisible','при загрузке')]:
         page.evaluate("s => {window.opening = s; document.dispatchEvent(new Event('visibilitychange'));}", state)
         page.wait_for_selector(f'#opening:has-text("{text}")')
