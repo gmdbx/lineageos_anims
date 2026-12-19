@@ -53,7 +53,9 @@ async function update(action) {
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';
     profiles.forEach(b => b.setAttribute('aria-pressed', String(current === b.dataset.profile)));
-    if (error) message(error.message, true);
+    if (error && /Rolled back/.test(log)) {
+      message('Не удалось подтвердить значения. Восстановлен Stock. Подробности в журнале.', true);
+    } else if (error) message(error.message, true);
     else if (action === 'restart') message(result);
     else if (/ERROR:|Verification failed|Boot timeout/.test(log)) message('Применение не удалось. Проверь журнал ниже.', true);
     else message(Object.hasOwn(names,current) ? 'Выбран профиль ' + names[current] : 'Выбери профиль для применения.');

@@ -6,11 +6,46 @@ overlay=com.android.shell:LineageMotion17
 run_motion() {
     CLASSPATH="$PWD/motion.dex" /system/bin/app_process /system/bin Motion "$@"
 }
-lookup() {
-    cmd overlay lookup --user 0 "$pkg" "$pkg:$1"
+# Binder forwards stdin, stdout and stderr to system_server. Never pass
+# private /data/adb descriptors to it, including on post-commit reads.
+# Keep the retry budget shared across keys so WebUI requests stay bounded.
+retries=6
+read_resource() {
+    key=$1
+    expected=$2
+    attempt=1
+    while :; do
+        value=$(cmd overlay lookup --user 0 "$pkg" "$pkg:$key" </dev/null 2>&1)
+        rc=$?
+        case "$value" in
+            ''|*[!0-9.]*|*.*.*|.*|*.) valid=no ;;
+            *) valid=yes ;;
+        esac
+        if [ "$rc" = 0 ] && [ "$valid" = yes ]; then
+            if [ -z "$expected" ] || [ "$value" = "$expected" ] || [ "$value" = "$expected.0" ]; then
+                return 0
+            fi
+            reason="Expected $expected, got $value"
+        else
+            reason="Read failed (exit $rc): ${value:-empty response}"
+            case "$value" in
+                *"not found"*|*"failed to get the resource"*|*"bad resource name"*) break ;;
+            esac
+        fi
+        [ "$attempt" -lt 3 ] && [ "$retries" -gt 0 ] || break
+        echo "Retry $key: $reason"
+        retries=$((retries - 1))
+        attempt=$((attempt + 1))
+        sleep 1
+    done
+    echo "$key: $reason"
+    return 1
 }
 remove_motion() {
-    run_motion remove || cmd overlay disable --user 0 "$overlay"
+    run_motion remove && return 0
+    response=$(cmd overlay disable --user 0 "$overlay" </dev/null 2>&1) && return 0
+    echo "$response"
+    return 1
 }
 fail() { echo "ERROR: $*"; exit 1; }
 profile=smooth
@@ -52,16 +87,12 @@ case "$profile" in
 esac
 
 set --
-available() {
-    v=$(lookup "$1" 2>/dev/null) || return 1
-    case "$v" in ''|*[!0-9.]*) return 1 ;; esac
-}
 for pair in dimen/workspace_content_scale=$scale \
     dimen/swipe_up_rect_x_stiffness=$x dimen/swipe_up_rect_y_stiffness=$y \
     dimen/swipe_up_rect_scale_stiffness_v2=$z \
     dimen/swipe_up_rect_x_damping_ratio=$xyD dimen/swipe_up_rect_y_damping_ratio=$xyD \
     dimen/swipe_up_rect_scale_damping_ratio_v2=$zD; do
-    available "${pair%=*}" || fail "Missing or incompatible: ${pair%=*}"
+    read_resource "${pair%=*}" "" || fail "Required resource unavailable: ${pair%=*}"
     set -- "$@" "$pair"
 done
 for pair in integer/config_materialFolderExpandDuration=$folder \
@@ -69,16 +100,20 @@ for pair in integer/config_materialFolderExpandDuration=$folder \
     integer/config_pageSnapAnimationDuration=$page \
     dimen/widget_x_stiffness=$x dimen/widget_y_stiffness=$y dimen/widget_rect_scale_stiffness=$z \
     dimen/dismiss_task_trans_y_stiffness=$dismiss dimen/expressive_dismiss_task_trans_y_stiffness=$dismiss; do
-    if available "${pair%=*}"; then set -- "$@" "$pair"; else echo "Skipped ${pair%=*}"; fi
+    if read_resource "${pair%=*}" ""; then set -- "$@" "$pair"; else echo "Skipped ${pair%=*}"; fi
 done
 run_motion "$@" || fail "Overlay transaction failed"
 sleep 1
 for pair do
-    key=${pair%=*}
-    got=$(lookup "$key")
-    if [ "$got" != "${pair#*=}" ] && [ "$got" != "${pair#*=}.0" ]; then
-        echo "Verification failed: $key = $got"
-        if remove_motion; then echo stock >profile; echo "Rolled back"; else echo "Disable module and reboot"; fi
+    if ! read_resource "${pair%=*}" "${pair#*=}"; then
+        echo "Verification failed: ${pair%=*}"
+        if remove_motion; then
+            echo stock >profile
+            echo "Rolled back"
+        else
+            echo unknown >profile
+            echo "Rollback failed. Disable module and reboot."
+        fi
         exit 1
     fi
 done

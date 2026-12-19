@@ -17,9 +17,29 @@ cat >cmd <<'MOCK'
 if [ "$1" = package ] && [ -n "$CUSTOM_HOME" ]; then printf "%b\n" "$CUSTOM_HOME"; exit; fi
 if [ "$1" = package ]; then echo "${HOME_APP:-com.android.launcher3}/.Launcher"; exit; fi
 [ "$2" = lookup ] || exit 1
+# A binder shell command must not inherit the module's private log file.
+for fd in 0 1 2; do
+    if [ "/proc/$$/fd/$fd" -ef status.log ]; then
+        echo 'cmd: Failure calling service overlay: Failed transaction (2147483646)' >&2
+        exit 1
+    fi
+done
 key=${6#*:}
 [ "$key" != "$MISSING" ] || exit 1
 if [ -f active ]; then
+    if [ "$key" = dimen/workspace_content_scale ]; then
+        case "$FAULT" in
+            transient|persistent)
+                if [ "$FAULT" = persistent ] || [ ! -f retried ]; then
+                    touch retried
+                    echo 'cmd: Failure calling service overlay: Failed transaction (2147483646)' >&2
+                    exit 1
+                fi ;;
+            stale)
+                if [ ! -f stale ]; then touch stale; echo 0.97; exit; fi ;;
+            stdout) echo 'cmd: Failure calling service overlay: Failed transaction (2147483646)'; exit 0 ;;
+        esac
+    fi
     [ "$BAD" = yes ] && { echo 999; exit; }
     grep "^$key=" active | cut -d= -f2
 else echo 1; fi
@@ -91,3 +111,21 @@ test "$(wc -l < launches)" = 3
 sh ./control.sh settings
 grep -Fx 'start --user 0 -a android.settings.HOME_SETTINGS' launches
 echo 'PASS: alternative, ambiguous, missing and noisy HOME responses'
+FAULT=transient sh ./apply.sh smooth
+grep -q 'Retry .*Failed transaction' status.log
+grep -q 'OK: 16' status.log
+test "$(cat profile)" = smooth
+sh ./apply.sh stock
+FAULT=stale sh ./apply.sh snap
+grep -q 'Expected 0.94, got 0.97' status.log
+test "$(cat profile)" = snap
+for fault in persistent stdout; do
+    sh ./apply.sh stock
+    if FAULT="$fault" sh ./apply.sh smooth; then exit 1; fi
+    test ! -f active
+    test "$(grep -c '^Retry ' status.log)" = 2
+    grep -q 'Read failed' status.log
+    grep -q 'Rolled back' status.log
+    test "$(cat profile)" = stock
+done
+echo 'PASS: private log isolation, Binder errors, stale reads and bounded rollback'
