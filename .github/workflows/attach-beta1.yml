@@ -15,6 +15,6 @@ jobs:
         run: |
           set -eu
           zip=LineageMotion17-v1.0.0-beta1.zip
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/gmdbx/lineageos_anims/contents/$zip?ref=6725a0d6f2e8c007282668c7521a51dde7acc60b" > "$zip"
+          gh api --jq .content "repos/gmdbx/lineageos_anims/contents/$zip?ref=6725a0d6f2e8c007282668c7521a51dde7acc60b" | base64 -d > "$zip"
           echo "267da6f8139ba685b98ae5e3e19d30159c3d9068503b6e0021858f52ef393d81  $zip" | sha256sum -c -
           gh release upload v1.0.0-beta1 "$zip" -R gmdbx/lineageos_anims
