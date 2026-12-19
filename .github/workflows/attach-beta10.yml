@@ -1,0 +1,23 @@
+name: Attach signed beta10 APK and KernelSU ZIP
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/attach-beta10.yml']
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and attach v1.0.0-beta10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          zip=LineageMotion17-v1.0.0-beta10.zip
+          gh api --jq .content "repos/gmdbx/lineageos_anims/contents/$zip?ref=7edff0565251f0c2b6e95c069230259b11ee1540" | base64 -d > "$zip"
+          echo "845ee11c91cdfe76f6a806a75800d71b1e1f38411188515dad6d74085c807c68  $zip" | sha256sum -c -
+          apk=LineageMotionFix-v1.0.0-beta10.apk
+          gh api --jq .content "repos/gmdbx/lineageos_anims/contents/$apk?ref=7edff0565251f0c2b6e95c069230259b11ee1540" | base64 -d > "$apk"
+          echo "03c2ab17d5263eebb0b9c128e0ab5aea47648829a498ae9f5f7bd31988747562  $apk" | sha256sum -c -
+          gh release upload v1.0.0-beta10 "$zip" "$apk" -R gmdbx/lineageos_anims
