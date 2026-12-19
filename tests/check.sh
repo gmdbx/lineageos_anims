@@ -26,6 +26,10 @@ cat >cmd <<'MOCK'
 if [ "$1" = package ] && [ -n "$CUSTOM_HOME" ]; then printf "%b\n" "$CUSTOM_HOME"; exit; fi
 if [ "$1" = package ]; then echo "${HOME_APP:-com.android.launcher3}/.Launcher"; exit; fi
 case "$2" in
+    list)
+        [ "$5" = com.android.launcher3 ] || exit 1
+        [ "$LISTED" = yes ] || exit 0
+        echo "[ ] io.github.gmdbx.lineagemotion.launcher"; exit ;;
     lookup) ;;
     enable|disable)
         [ "$5" = io.github.gmdbx.lineagemotion.launcher ] || exit 1
@@ -195,3 +199,16 @@ sh ./apply.sh remove
 test ! -f curves
 test ! -f active
 echo 'PASS: missing mount, disabled and partial RRO, verification, scale detection, uninstall'
+
+unset MOUNTED
+echo 'Mount: failed' >mount.log
+sh ./control.sh status | grep '^opening=mount_failed$'
+echo 'Mount: readonly' >mount.log
+sh ./control.sh status | grep '^opening=invisible$'
+LISTED=yes sh ./apply.sh apply
+test -f curves
+# Already resolved even when neither package query is available.
+sh ./control.sh status | grep '^opening=active$'
+LISTED=yes sh ./apply.sh remove
+test ! -f curves
+echo 'PASS: overlay service fallback, direct lookup and diagnostics'

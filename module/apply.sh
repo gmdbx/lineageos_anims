@@ -59,7 +59,7 @@ fail() { echo "ERROR: $*"; exit 1; }
 case "$1" in
     boot|apply) ;;
     remove)
-        if [ "$(opening_state)" != missing ]; then disable_opening || echo "Reboot to remove opening overlay"; fi
+        if registered; then disable_opening || echo "Reboot to remove opening overlay"; fi
         remove_motion || fail "Reboot with module disabled"
         echo "Stock resources"
         exit 0 ;;

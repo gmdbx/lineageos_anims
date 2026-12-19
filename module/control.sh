@@ -43,6 +43,7 @@ case "$1" in
         scale=$(settings get global animator_duration_scale </dev/null 2>/dev/null)
         echo "scale=${scale:-unknown}"
         [ -z "$details" ] || echo "$details"
+        if [ -f mount.log ]; then tail -n 5 mount.log; else echo "Mount: no post-mount log"; fi
         echo "Последнее применение"
 
         if [ -f status.log ]; then tail -n 28 status.log; fi

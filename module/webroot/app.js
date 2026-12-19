@@ -55,7 +55,10 @@ async function update(action) {
     open.classList.toggle('error', opening !== 'opening=active');
     open.textContent = ({
       'opening=active': 'Открытие · обе кривые применены.',
-      'opening=missing': 'Открытие · Android не видит оверлей. Проверь монтаж /product в SukiSU Nova и полностью перезагрузи телефон.',
+      'opening=missing': 'Открытие · Android не видит оверлей. Полностью перезагрузи телефон и проверь строку Mount в журнале.',
+      'opening=mount_failed': 'Открытие · монтаж не выполнен. Проверь метамодуль монтирования в SukiSU Nova. Подробности в журнале.',
+      'opening=unregistered': 'Открытие · APK на месте, но Android не зарегистрировал оверлей. Проверь журнал после полной перезагрузки.',
+      'opening=invisible': 'Открытие · при загрузке APK был виден, сейчас Android его не находит. Проверь журнал.',
       'opening=inactive': 'Открытие · штатная кривая. Нажми «Применить повторно» и проверь журнал.'
     })[opening] || 'Открытие · проверить кривые не удалось.';
     if (/^scale=[0-9]+(?:[.][0-9]+)?$/.test(scale)) {

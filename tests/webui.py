@@ -25,6 +25,10 @@ with sync_playwright() as pw:
     assert page.locator('[data-profile]').count() == 0
     page.wait_for_selector('#opening:has-text("не видит оверлей")')
     page.wait_for_selector('#scale:has-text("0.5×")')
+    for state, text in [('mount_failed','метамодуль'), ('unregistered','не зарегистрировал'), ('invisible','при загрузке')]:
+        page.evaluate("s => {window.opening = s; document.dispatchEvent(new Event('visibilitychange'));}", state)
+        page.wait_for_selector(f'#opening:has-text("{text}")')
+        assert page.is_enabled('#apply')
     page.click('#apply')
     page.wait_for_selector('#opening:has-text("обе кривые применены")')
     page.wait_for_selector('#feedback:has-text("7 основных")')
