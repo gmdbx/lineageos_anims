@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import zipfile, subprocess, struct
 
 root = Path(__file__).resolve().parents[1]
-apk = root/'LineageMotionFix-v1.0.0-beta10.apk'
+apk = root/'LineageMotionFix-v1.0.0-beta11.apk'
 with zipfile.ZipFile(apk) as z:
     assert z.testzip() is None
     assert set(z.namelist()) == {'AndroidManifest.xml','resources.arsc','classes.dex','assets/xposed_init'}
@@ -42,22 +42,49 @@ public static class State {public Object mEndTarget;}
 public State mGestureState=new State();
 public boolean mIsSwipeForSplit;
 public Object[] mRemoteTargetHandles=new Object[1];''',
+'android.os.SystemClock':'''
+public static long uptimeMillis(){return android.view.animation.AnimationUtils.now;}''',
+'android.view.RemoteAnimationTarget':'',
+'android.graphics.Rect':'''
+public int left,top,right=1080,bottom=2400;
+public int width(){return right-left;}
+public int height(){return bottom-top;}''',
+'android.graphics.Matrix':'''
+public float[] v={1,0,0,0,1,0,0,0,1};
+public void setValues(float[] data){System.arraycopy(data,0,v,0,9);}
+public void getValues(float[] data){System.arraycopy(v,0,data,0,9);}''',
+'com.android.quickstep.util.TaskViewSimulator':'''
+public android.graphics.Matrix mMatrix=new android.graphics.Matrix();
+public android.graphics.Rect mTmpCropRect=new android.graphics.Rect(), mThumbnailPosition=new android.graphics.Rect();
+public void onBuildTargetParams(Object builder,android.view.RemoteAnimationTarget app,Object params){}
+public float render(float scale){
+    mMatrix.setValues(new float[]{scale,0,(1-scale)*540,0,scale,(1-scale)*250,0,0,1});
+    de.robv.android.xposed.XposedBridge.before("onBuildTargetParams",this);
+    return mMatrix.v[0];
+}''',
 'com.android.quickstep.AbsSwipeUpHandler extends SwipeUpAnimationLogic':'''
 public boolean mIsTransientTaskbar;
 public Object mRecentsAnimationTargets=new Object();
 public float requested, sent;
 public int draws;
-public void onRecentsAnimationStart(Object c,Object targets,Object info){}
+public com.android.quickstep.util.TaskViewSimulator sim=new com.android.quickstep.util.TaskViewSimulator();
+public void onGestureStarted(boolean likely){}
 public Object[] createWindowAnimationToHome(float start,HomeAnimationFactory f){return null;}
 public void applyScrollAndTransform(){
     draws++;
     var scope=de.robv.android.xposed.XposedBridge.before("applyScrollAndTransform",this);
-    sent=(float) de.robv.android.xposed.XposedBridge.before("setProgress",this,requested,3f).args[0];
+    if(mGestureState.mEndTarget==null) sent=sim.render(requested);
     de.robv.android.xposed.XposedBridge.after("applyScrollAndTransform",scope);
+}
+public float release(float scale,HomeAnimationFactory f){
+    mGestureState.mEndTarget=new Object();
+    var scope=de.robv.android.xposed.XposedBridge.before("createWindowAnimationToHome",this,1.3f,f);
+    applyScrollAndTransform();
+    sent=sim.render(scale);
+    de.robv.android.xposed.XposedBridge.after("createWindowAnimationToHome",scope);
+    return sim.mMatrix.v[0];
 }''',
 'com.android.quickstep.LauncherSwipeHandlerV2 extends AbsSwipeUpHandler':'',
-'com.android.quickstep.util.AnimatorControllerWithResistance':'''
-public void setProgress(float value,float max){}''',
 'android.os.Build':'public static class VERSION { public static int SDK_INT=37; }',
 'android.animation.Animator':'',
 'android.animation.AnimatorSet extends Animator':'',
@@ -137,41 +164,48 @@ public class Test {
         var icon=new HomeAnimationFactory();
         var widget=new HomeAnimationFactory(); widget.icon=false;
         var late=new LauncherSwipeHandlerV2();
-        late.mGestureState.mEndTarget=new Object();
-        var receive=before("onRecentsAnimationStart",late);
-        assert (float)before("createWindowAnimationToHome",late,.63f,widget).args[0]==.63f;
-        assert (float)before("createWindowAnimationToHome",late,.63f,icon).args[0]==0f;
-        after("onRecentsAnimationStart",receive);
-        assert (float)before("createWindowAnimationToHome",late,.63f,icon).args[0]==.63f;
-        assert (float)before("setProgress",late,.77f,2f).args[0]==.77f;
+        pulse(0); before("onGestureStarted",late,false); pulse(106);
+        float start=late.release(.67f,icon);
+        assert Math.abs(start-.956f)<.00001f && start==late.sent;
+        assert Math.abs(late.sim.mMatrix.v[2]-(1-start)*540)<.001f;
+        assert Math.abs(late.sim.mMatrix.v[5]-(1-start)*250)<.001f;
+        assert android.util.Log.events.contains("handoff.used 330 44 106");
+        assert late.sim.render(.67f)==.67f;
+        assert new LauncherSwipeHandlerV2().release(.67f,widget)==.67f;
+        System.out.printf("Late delivery: requested %.1f%%, surface %.1f%%, spring start %.1f%%%n",67f,100*late.sent,100*start);
         for(int hz:new int[]{60,90,120,144}) {
             pulse(0);
             var held=new LauncherSwipeHandlerV2();
-            held.requested=.64f; held.applyScrollAndTransform();
-            assert held.sent==.1f;
-            for(int i=1;i<=9;i++){
+            held.requested=.63f; held.applyScrollAndTransform();
+            assert held.sent>.955f;
+            held.applyScrollAndTransform(); assert held.sent>.955f;
+            for(int i=1;i<=16;i++){
                 float previous=held.sent;
                 pulse(Math.round(i*1000f/hz));
-                assert held.sent>=previous && held.sent<=held.requested;
+                assert held.sent<=previous && held.sent>=held.requested;
+                assert previous-held.sent<.089f;
             }
             assert held.sent==held.requested;
-            int calls=held.draws; pulse(200); assert held.draws==calls;
+            int calls=held.draws; pulse(300); assert held.draws==calls;
         }
+        var batch=new LauncherSwipeHandlerV2();
+        for(float requested: new float[]{.98f,.96f,.94f,.92f,.9f,.88f,.86f}) {
+            batch.requested=requested; batch.applyScrollAndTransform();
+            assert batch.sent>=.9559f;
+        }
+        assert batch.release(.64f,icon)>=.9559f;
         var normal=new LauncherSwipeHandlerV2();
-        normal.requested=.04f; normal.applyScrollAndTransform();
-        assert normal.sent==.04f;
-        assert (float)before("createWindowAnimationToHome",normal,.06f,icon).args[0]==.06f;
+        normal.requested=.98f; normal.applyScrollAndTransform();
+        assert normal.sent==.98f && normal.release(.96f,icon)==.96f;
         assert android.util.Log.events.contains("handoff.pass");
         var fast=new LauncherSwipeHandlerV2();
-        fast.requested=.4f; fast.applyScrollAndTransform();
-        assert fast.sent==.1f;
-        fast.mGestureState.mEndTarget=new Object();
-        assert (float)before("createWindowAnimationToHome",fast,.58f,icon).args[0]==fast.sent;
-        pulse(217); assert fast.draws==1;
-        assert android.util.Log.events.contains("handoff.used");
+        fast.requested=.64f; fast.applyScrollAndTransform();
+        float sent=fast.sent;
+        assert fast.release(.6f,icon)==sent;
+        pulse(317); assert fast.draws==2;
         var cancelled=new LauncherSwipeHandlerV2();
         cancelled.requested=.5f; cancelled.applyScrollAndTransform();
-        cancelled.mRecentsAnimationTargets=null; pulse(234); assert cancelled.draws==1;
+        cancelled.mRecentsAnimationTargets=null; pulse(334); assert cancelled.draws==1;
         var split=new LauncherSwipeHandlerV2();
         split.mIsSwipeForSplit=true; split.requested=.5f; split.applyScrollAndTransform();
         assert split.sent==.5f;
@@ -179,7 +213,11 @@ public class Test {
         assert split.sent==.5f;
         split.mIsTransientTaskbar=false; split.mRemoteTargetHandles=new Object[2];
         split.applyScrollAndTransform(); assert split.sent==.5f;
-        System.out.println("PASS: delayed targets, handoff, held finger, normal input, cancellation, exclusions");
+        var cropped=new LauncherSwipeHandlerV2();
+        cropped.sim.mTmpCropRect.top=480;
+        assert cropped.release(.64f,icon)==.64f;
+        assert android.util.Log.events.contains("handoff.unseen");
+        System.out.println("PASS: delayed targets, nested handoff, held finger, normal input, cancellation, exclusions");
         for (int hz : new int[]{60,90,120,144}) {
             RectFSpringAnim a=new RectFSpringAnim(), b=new RectFSpringAnim();
             for(int i=0;i<hz;i++){
@@ -207,6 +245,7 @@ public class Test {
             assert show(a);
         }
         assert android.util.Log.events.contains("home.used");
+        assert android.util.Log.events.contains("pulse 17");
         RectFSpringAnim c=new RectFSpringAnim();
         assert !show(c); AnimationUtils.now+=16; assert show(c);
         assert android.util.Log.events.contains("home.off");

@@ -31,7 +31,7 @@ for hz in (60, 90, 120, 144):
 
 name = 'system/product/overlay/LineageMotion17.apk'
 apk = root/'build/LineageMotion17.apk'
-with zipfile.ZipFile(root/'LineageMotion17-v1.0.0-beta10.zip') as mod:
+with zipfile.ZipFile(root/'LineageMotion17-v1.0.0-beta11.zip') as mod:
     assert mod.testzip() is None
     data = mod.read(name)
     assert data == apk.read_bytes()

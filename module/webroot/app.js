@@ -40,6 +40,7 @@ async function update(action) {
   byId('opening').textContent = '';
   byId('scale').textContent = '';
   byId('hook').textContent = '';
+  byId('metrics').textContent = '';
   let error;
   try {
     if (action !== 'status') await run(action);
@@ -70,12 +71,21 @@ async function update(action) {
     const [launch, close, handoff] = lines[0]?.startsWith('hooks=') ? lines.shift().slice(6).split(',') : [];
     const hook = byId('hook');
     if ([launch,close,handoff].every(s => !s || s === 'unknown')) {
-      hook.textContent = 'Нет подтверждения. Обнови APK Lineage Motion Fix до beta10 и включи его для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
+      hook.textContent = 'Нет подтверждения. Обнови APK Lineage Motion Fix до beta11 и включи его для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
     } else {
       hook.textContent = 'Открытие · ' + (states[launch] || states.unknown) + '. Сворачивание · ' + (states[close] || states.unknown) + '.';
-      const dragState = {used:'коррекция применена', pass:'без коррекции', ready:'ожидает жеста', off:'несовместимо'};
+      const dragState = {unseen:'нет подходящего окна', used:'коррекция применена', pass:'без коррекции', ready:'ожидает жеста', off:'несовместимо'};
       hook.textContent += ' Начало свайпа · ' + (dragState[handoff] || 'нет данных') + '.';
       if (launch === 'off' || close === 'off' || handoff === 'off') hook.textContent += ' Проверь журнал LSPosed.';
+    }
+    if (lines[0]?.startsWith('motion=')) {
+      const [raw, sent, delay, gap] = lines.shift().slice(7).split(',').map(Number);
+      const metrics = [];
+      if (raw >= 0 && raw <= 1000 && sent >= 0 && sent <= 1000)
+        metrics.push('Максимальный шаг уменьшения окна · ' + (raw/10).toFixed(1) + '% → ' + (sent/10).toFixed(1) + '%.');
+      if (delay >= 0 && delay < 10000) metrics.push('От начала жеста до первой команды окну · ' + delay + ' мс.');
+      if (gap > 0 && gap < 10000) metrics.push('Максимальный интервал обновлений пружины · ' + gap + ' мс.');
+      byId('metrics').textContent = metrics.join(' ');
     }
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';

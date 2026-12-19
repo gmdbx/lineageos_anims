@@ -218,18 +218,21 @@ cat >pidof <<'MOCK'
 MOCK
 cat >logcat <<'MOCK'
 #!/bin/sh
-[ "$*" = "-b main -d -v raw --pid=1234 -s LineageMotion10:I" ] || exit 1
+[ "$*" = "-b main -d -v raw --pid=1234 -s LineageMotion11:I" ] || exit 1
 echo 'open.ready'
 echo 'home.ready'
 echo 'open.used'
 echo 'home.used'
 echo 'handoff.ready'
-echo "handoff.${DRAG_STATE:-used}"
+echo "handoff.${DRAG_STATE:-used} 330 44 106"
+echo "pulse 17"
+echo "pulse invalid"
 echo 'unrelated message'
 [ "$OFF" != yes ] || echo 'home.off IllegalStateException'
 MOCK
 chmod +x pidof logcat
 sh ./control.sh status | grep '^hooks=used,used,used$'
+sh ./control.sh status | grep '^motion=330,44,106,17$'
 OFF=yes sh ./control.sh status | grep '^hooks=used,off,used$'
 DRAG_STATE=pass sh ./control.sh status | grep '^hooks=used,used,pass$'
 DRAG_STATE=off sh ./control.sh status | grep '^hooks=used,used,off$'

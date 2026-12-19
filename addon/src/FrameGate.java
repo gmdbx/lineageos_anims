@@ -7,6 +7,16 @@ package io.github.gmdbx.lineagemotion;
 final class FrameGate {
     private long pulse = Long.MIN_VALUE;
     private int remaining;
+    private long first = -1, maxGap;
+    private boolean reported;
+    long gapToReport(long now) {
+        if (reported) return -1;
+        if (first < 0) first = now;
+        else if (pulse != Long.MIN_VALUE) maxGap = Math.max(maxGap, now - pulse);
+        if (now - first < 180) return -1;
+        reported = true;
+        return maxGap;
+    }
     int finishing;
     boolean bypass;
     boolean merged;

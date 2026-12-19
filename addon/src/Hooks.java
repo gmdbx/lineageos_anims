@@ -19,7 +19,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
 public final class Hooks implements IXposedHookLoadPackage {
     private static final String HOME = "com.android.launcher3";
-    static final String TAG = "LineageMotion10";
+    static final String TAG = "LineageMotion11";
 
     @Override public void handleLoadPackage(LoadPackageParam p) {
         if (!HOME.equals(p.packageName) || !HOME.equals(p.processName)
@@ -152,6 +152,8 @@ public final class Hooks implements IXposedHookLoadPackage {
                             if (g.bypass || g.finishing != 0) return;
                             // Choreographer locks the animation clock through this pulse.
                             long now = AnimationUtils.currentAnimationTimeMillis();
+                            long gap = g.gapToReport(now);
+                            if (gap > 0) Log.i(TAG, "pulse " + gap);
                             if (!g.dispatch(now,
                                     xDone.getBoolean(anim), yDone.getBoolean(anim),
                                     scaleDone.getBoolean(anim))) {

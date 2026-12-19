@@ -1,6 +1,9 @@
 package io.github.gmdbx.lineagemotion;
 
+import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.util.Log;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.animation.AnimationUtils;
 
@@ -14,23 +17,22 @@ import java.util.WeakHashMap;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
-/** Keep the app transform continuous if Quickstep obtains the app leash late. */
+/** Scope the matrix hook to a Launcher3 drag or its icon handoff. */
 final class GestureHooks {
     private static final String Q = "com.android.quickstep.";
-    private final Class<?> launcher;
-    private final Field targets, state, endTarget, split, taskbar, handles;
-    private final Method apply, progress, create, received, isIcon;
+    private final Class<?> launcher, handler;
+    private final WeakHashMap<Object, Long> starts = new WeakHashMap<>();
+    private final Field targets, state, endTarget, split, taskbar, handles, matrix, screen, crop;
+    private final Method apply, build, create, isIcon;
     private final WeakHashMap<Object, Drag> drags = new WeakHashMap<>();
-    // applyScrollAndTransform and the home handoff run on the launcher UI thread.
     private final ThreadLocal<Drag> drawing = new ThreadLocal<>();
-    private final ThreadLocal<Object> receiving = new ThreadLocal<>();
     private volatile boolean active;
 
     GestureHooks(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> base = Class.forName(Q + "SwipeUpAnimationLogic", false, loader);
-        Class<?> handler = Class.forName(Q + "AbsSwipeUpHandler", false, loader);
+        handler = Class.forName(Q + "AbsSwipeUpHandler", false, loader);
         Class<?> factory = Class.forName(Q + "SwipeUpAnimationLogic$HomeAnimationFactory", false, loader);
-        Class<?> controller = Class.forName(Q + "util.AnimatorControllerWithResistance", false, loader);
+        Class<?> simulator = Class.forName(Q + "util.TaskViewSimulator", false, loader);
         launcher = Class.forName(Q + "LauncherSwipeHandlerV2", false, loader);
         targets = field(handler, "mRecentsAnimationTargets");
         taskbar = field(handler, "mIsTransientTaskbar");
@@ -38,23 +40,33 @@ final class GestureHooks {
         split = field(base, "mIsSwipeForSplit");
         state = field(base, "mGestureState");
         endTarget = field(state.getType(), "mEndTarget");
+        matrix = field(simulator, "mMatrix");
+        screen = field(simulator, "mThumbnailPosition");
+        crop = field(simulator, "mTmpCropRect");
         apply = handler.getDeclaredMethod("applyScrollAndTransform");
         apply.setAccessible(true);
-        progress = controller.getDeclaredMethod("setProgress", float.class, float.class);
-        create = handler.getDeclaredMethod("createWindowAnimationToHome", float.class, factory);
+        Method make;
+        try {
+            make = handler.getDeclaredMethod("createWindowAnimationToHome", float.class, factory);
+        } catch (NoSuchMethodException absent) {
+            make = base.getDeclaredMethod("createWindowAnimationToHome", float.class, factory);
+        }
+        create = make;
         isIcon = factory.getDeclaredMethod("isAnimatingIntoIcon");
         isIcon.setAccessible(true);
-        Method start = null;
-        for (Method m : handler.getDeclaredMethods()) {
+        Method write = null;
+        for (Method m : simulator.getDeclaredMethods()) {
             Class<?>[] params = m.getParameterTypes();
-            if (m.getName().equals("onRecentsAnimationStart") && params.length == 3
-                    && params[1] == targets.getType() && m.getReturnType() == void.class) start = m;
+            if (m.getName().equals("onBuildTargetParams") && params.length == 3
+                    && params[1].getName().equals("android.view.RemoteAnimationTarget")
+                    && m.getReturnType() == void.class) write = m;
         }
-        if (start == null || !handles.getType().isArray() || taskbar.getType() != boolean.class
+        if (write == null || !handles.getType().isArray() || taskbar.getType() != boolean.class
                 || split.getType() != boolean.class || isIcon.getReturnType() != boolean.class
-                || apply.getReturnType() != void.class || progress.getReturnType() != void.class
+                || matrix.getType() != Matrix.class || screen.getType() != Rect.class
+                || crop.getType() != Rect.class || apply.getReturnType() != void.class
                 || !create.getReturnType().isArray()) throw new NoSuchMethodException("Quickstep");
-        received = start;
+        build = write;
     }
 
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
@@ -81,104 +93,106 @@ final class GestureHooks {
     }
 
     private final class Drag implements Choreographer.FrameCallback {
-        final WeakReference<Object> owner;
-        final WeakReference<Object> leashSet;
-        long first = -1;
-        float last;
-        boolean limited, pending, corrected, hasPosition, finished;
-        Drag(Object h, Object leashSet) {
+        final WeakReference<Object> owner, leashSet;
+        final WindowStep step = new WindowStep();
+        boolean queued, closing;
+        long delay = -1;
+        Drag(Object h, Object set) {
             owner = new WeakReference<>(h);
-            this.leashSet = new WeakReference<>(leashSet);
-        }
-
-        float transform(float requested, long now) {
-            if (finished || !Float.isFinite(requested) || requested < 0f) return requested;
-            if (first < 0 && requested > 0) first = now;
-            // Bound only an initial discontinuity. A normal drag follows input exactly.
-            // At 0, 16, 32, 48 ms the upper bounds are .10, .28, .58, 1.0.
-            float t = Math.max(0, now - first) / 16f;
-            float bound = .10f + t * (.12f + .06f * t);
-            limited = first >= 0 && t < 3f && requested <= 1f && requested > bound;
-            if (limited && !pending) {
-                Choreographer.getInstance().postFrameCallback(this);
-                pending = true;
-            }
-            corrected |= limited;
-            hasPosition = true;
-            last = limited ? bound : requested;
-            return last;
+            leashSet = new WeakReference<>(set);
         }
 
         @Override public void doFrame(long frameTimeNanos) {
-            pending = false;
+            queued = false;
             Object h = owner.get();
-            if (!limited || finished || h == null) return;
+            if (closing || !step.pending || h == null) return;
             try {
-                // A stationary finger may produce no further touch events. Only redraw
-                // while this very same gesture still owns the same recents targets.
+                // A stationary finger produces no new input. Never touch the window
+                // after a handoff, cancellation, target change or activity switch.
                 if (dragging(h) && targets.get(h) == leashSet.get() && drags.get(h) == this)
                     apply.invoke(h);
             } catch (Throwable t) { stop(t); }
         }
     }
 
+    private Drag drag(Object h) throws IllegalAccessException {
+        Object set = targets.get(h);
+        Drag drag = drags.get(h);
+        if (drag == null || drag.leashSet.get() != set) drags.put(h, drag = new Drag(h, set));
+        return drag;
+    }
+
     void install() throws Throwable {
         ArrayList<XC_MethodHook.Unhook> installed = new ArrayList<>();
         try {
-            installed.add(XposedBridge.hookMethod(received, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if (active && launcher.isInstance(p.thisObject)) receiving.set(p.thisObject);
-                }
-                @Override protected void afterHookedMethod(MethodHookParam p) { receiving.remove(); }
-            }));
             installed.add(XposedBridge.hookMethod(apply, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Object h = p.thisObject;
                     try {
-                        if (!dragging(h)) return;
-                        Drag drag = drags.get(h);
-                        Object set = targets.get(h);
-                        if (drag == null || drag.leashSet.get() != set) drags.put(h, drag = new Drag(h, set));
-                        drawing.set(drag);
+                        if (drawing.get() == null && dragging(p.thisObject))
+                            drawing.set(drag(p.thisObject));
                     } catch (Throwable t) { stop(t); }
                 }
-                @Override protected void afterHookedMethod(MethodHookParam p) { drawing.remove(); }
-            }));
-            installed.add(XposedBridge.hookMethod(progress, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Drag drag = drawing.get();
-                    if (!active || drag == null) return;
-                    try {
-                        float requested = (float) p.args[0];
-                        float actual = drag.transform(requested, AnimationUtils.currentAnimationTimeMillis());
-                        if (actual != requested) p.args[0] = actual;
-                    } catch (Throwable t) { stop(t); }
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    // Updating mCurrentShift inside createWindowAnimationToHome can
+                    // call applyScrollAndTransform again before the final matrix.
+                    Drag d = drawing.get();
+                    if (d != null && !d.closing) drawing.remove();
                 }
             }));
             installed.add(XposedBridge.hookMethod(create, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Object h = p.thisObject;
-                    if (!active || !launcher.isInstance(h)) return;
+                    if (!active) return;
                     try {
-                        Drag drag = drags.remove(h);
-                        if (drag != null) drag.finished = true;
-                        if (!single(h) || !Boolean.TRUE.equals(isIcon.invoke(p.args[1]))) return;
-                        float predicted = (float) p.args[0];
-                        if (!Float.isFinite(predicted) || predicted < 0 || predicted > 1f) return;
-                        boolean known = drag != null && drag.hasPosition && drag.leashSet.get() == targets.get(h);
-                        // If HOME was queued until onRecentsAnimationStart, no drag
-                        // transform was sent to this app. Its window is still full size.
-                        boolean late = !known && receiving.get() == h;
-                        float from = known ? drag.last : late ? 0f : predicted;
-                        boolean changed = (known && drag.corrected);
-                        if (from >= 0 && from < predicted && (late || changed || predicted - from > .04f)) {
-                            p.args[0] = from;
-                            changed = true;
+                        if (!single(p.thisObject) || !Boolean.TRUE.equals(isIcon.invoke(p.args[1]))) return;
+                        Drag d = drag(p.thisObject);
+                        d.closing = true;
+                        drawing.set(d);
+                    } catch (Throwable t) { stop(t); }
+                }
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    Drag d = drawing.get();
+                    if (d == null || !d.closing || d.owner.get() != p.thisObject) return;
+                    drawing.remove();
+                    drags.remove(p.thisObject);
+                    if (!active) return;
+                    WindowStep w = d.step;
+                    starts.remove(p.thisObject);
+                    Log.i(Hooks.TAG, !w.seen ? "handoff.unseen" :
+                            (w.changed ? "handoff.used " : "handoff.pass ")
+                            + w.peakRaw + " " + w.peakSent + " " + d.delay);
+                }
+            }));
+            installed.add(XposedBridge.hookMethod(build, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam p) {
+                    Drag d = drawing.get();
+                    if (d == null || !active) return;
+                    try {
+                        Object sim = p.thisObject;
+                        if (!d.step.seen) {
+                            Long start = starts.get(d.owner.get());
+                            if (start != null) d.delay = SystemClock.uptimeMillis() - start;
                         }
-                        Log.i(Hooks.TAG, changed ? "handoff.used" : "handoff.pass");
+                        // Quickstep copies this matrix into the transaction AND maps
+                        // the spring's startRect with it. Adjust both in one place.
+                        if (d.step.constrain((Matrix) matrix.get(sim), (Rect) screen.get(sim),
+                                (Rect) crop.get(sim), AnimationUtils.currentAnimationTimeMillis())
+                                && !d.closing && !d.queued) {
+                            Choreographer.getInstance().postFrameCallback(d);
+                            d.queued = true;
+                        }
                     } catch (Throwable t) { stop(t); }
                 }
             }));
+            // Optional timing probe. Some builds inline onGestureStarted.
+            try {
+                Method start = handler.getDeclaredMethod("onGestureStarted", boolean.class);
+                XposedBridge.hookMethod(start, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        if (active && launcher.isInstance(p.thisObject))
+                            starts.put(p.thisObject, SystemClock.uptimeMillis());
+                    }
+                });
+            } catch (Throwable ignored) { /* Geometry is independent of this metric. */ }
             active = true;
             Log.i(Hooks.TAG, "handoff.ready");
         } catch (Throwable t) {

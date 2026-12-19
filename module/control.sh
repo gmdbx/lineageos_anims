@@ -9,14 +9,22 @@ hook_status() {
     case "$pid" in
         ''|*[!0-9]*) echo "hooks=unknown"; return ;;
     esac
-    logcat -b main -d -v raw --pid="$pid" -s LineageMotion10:I </dev/null 2>/dev/null |
+    logcat -b main -d -v raw --pid="$pid" -s LineageMotion11:I </dev/null 2>/dev/null |
         awk '
-        $1 ~ /^(home|open|handoff)[.](ready|off|used|pass)$/ {
+        $1 ~ /^(home|open|handoff)[.](ready|off|used|pass|unseen)$/ {
             split($1, parts, "[.]")
             state[parts[1]]=parts[2]
+            if (parts[1]=="handoff") {
+                metrics=""
+                gap=""
+                if (NF==4 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /^-?[0-9]+$/)
+                    metrics=$2 "," $3 "," $4
+            }
         }
+        $1=="pulse" && $2 ~ /^[0-9]+$/ && NF==2 {gap=$2}
         END {
             print "hooks=" (state["open"] ? state["open"] : "unknown") "," (state["home"] ? state["home"] : "unknown") "," (state["handoff"] ? state["handoff"] : "unknown")
+            if (metrics!="") print "motion=" metrics "," gap
         }'
 }
 case "$1" in
