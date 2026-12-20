@@ -218,9 +218,11 @@ cat >pidof <<'MOCK'
 MOCK
 cat >logcat <<'MOCK'
 #!/bin/sh
-[ "$*" = "-b main -d -v raw --pid=1234 -s LineageMotion11:I" ] || exit 1
+[ "$*" = "-b main -d -v raw --pid=1234 -s LineageMotion12:I" ] || exit 1
 echo 'open.ready'
 echo 'home.ready'
+echo 'retap.ready'
+echo 'retap.used'
 echo 'open.used'
 echo 'home.used'
 echo 'handoff.ready'
@@ -233,6 +235,7 @@ MOCK
 chmod +x pidof logcat
 sh ./control.sh status | grep '^hooks=used,used,used$'
 sh ./control.sh status | grep '^motion=330,44,106,17$'
+sh ./control.sh status | grep '^retap=used$'
 OFF=yes sh ./control.sh status | grep '^hooks=used,off,used$'
 DRAG_STATE=pass sh ./control.sh status | grep '^hooks=used,used,pass$'
 DRAG_STATE=off sh ./control.sh status | grep '^hooks=used,used,off$'

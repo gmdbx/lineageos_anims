@@ -71,7 +71,7 @@ async function update(action) {
     const [launch, close, handoff] = lines[0]?.startsWith('hooks=') ? lines.shift().slice(6).split(',') : [];
     const hook = byId('hook');
     if ([launch,close,handoff].every(s => !s || s === 'unknown')) {
-      hook.textContent = 'Нет подтверждения. Обнови APK Lineage Motion Fix до beta11 и включи его для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
+      hook.textContent = 'Нет подтверждения. Обнови APK Lineage Motion Fix до beta12 и включи его для Launcher3 в LSPosed, перезапусти лаунчер и проверь жесты.';
     } else {
       hook.textContent = 'Открытие · ' + (states[launch] || states.unknown) + '. Сворачивание · ' + (states[close] || states.unknown) + '.';
       const dragState = {unseen:'нет подходящего окна', used:'коррекция применена', pass:'без коррекции', ready:'ожидает жеста', off:'несовместимо'};
@@ -86,6 +86,10 @@ async function update(action) {
       if (delay >= 0 && delay < 10000) metrics.push('От начала жеста до первой команды окну · ' + delay + ' мс.');
       if (gap > 0 && gap < 10000) metrics.push('Максимальный интервал обновлений пружины · ' + gap + ' мс.');
       byId('metrics').textContent = metrics.join(' ');
+    }
+    if (lines[0]?.startsWith('retap=')) {
+      const retap = lines.shift().slice(6);
+      hook.textContent += ' Повторное нажатие · ' + (states[retap] || states.unknown) + '.';
     }
     const log = lines.join('\n');
     byId('log').textContent = log || 'Записей пока нет.';

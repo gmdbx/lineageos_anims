@@ -19,7 +19,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
 public final class Hooks implements IXposedHookLoadPackage {
     private static final String HOME = "com.android.launcher3";
-    static final String TAG = "LineageMotion11";
+    static final String TAG = "LineageMotion12";
 
     @Override public void handleLoadPackage(LoadPackageParam p) {
         if (!HOME.equals(p.packageName) || !HOME.equals(p.processName)
@@ -51,6 +51,11 @@ public final class Hooks implements IXposedHookLoadPackage {
             new SpringHooks(spring).install(spring);
         } catch (Throwable t) {
             failure("home", t);
+        }
+        try {
+            new RetapHooks(p.classLoader).install();
+        } catch (Throwable t) {
+            failure("retap", t);
         }
         try {
             new GestureHooks(p.classLoader).install();

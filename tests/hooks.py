@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import zipfile, subprocess, struct
 
 root = Path(__file__).resolve().parents[1]
-apk = root/'LineageMotionFix-v1.0.0-beta11.apk'
+apk = root/'LineageMotionFix-v1.0.0-beta12.apk'
 with zipfile.ZipFile(apk) as z:
     assert z.testzip() is None
     assert set(z.namelist()) == {'AndroidManifest.xml','resources.arsc','classes.dex','assets/xposed_init'}
@@ -22,6 +22,29 @@ assert '["com.android.launcher3"]' in dump('resources')
 print('PASS: LSPosed APK, assets, alignment, scope, no permissions',flush=True)
 
 stubs = {
+'android.view.MotionEvent':'''
+public static final int ACTION_DOWN=0,ACTION_MOVE=2;
+public int action;
+public MotionEvent(int a){action=a;}
+public int getActionMasked(){return action;}''',
+'android.view.View':'''
+public boolean shown=true,attached=true;
+public boolean isShown(){return shown;}
+public boolean isAttachedToWindow(){return attached;}
+public Runnable scheduled;
+public boolean postDelayed(Runnable r,long ms){assert ms==96; scheduled=r;return true;}
+public boolean removeCallbacks(Runnable r){scheduled=null;return true;}''',
+'com.android.launcher3.views.BaseDragLayer':'''
+public boolean dispatchTouchEvent(android.view.MotionEvent e){return true;}''',
+'com.android.launcher3.views.ListenerView':'''
+public boolean onControllerInterceptTouchEvent(android.view.MotionEvent e){return false;}''',
+'com.android.launcher3.views.FloatingIconView extends android.view.View':'''
+public boolean mIsOpening;
+public ListenerView mListenerView=new ListenerView();
+public android.view.View mOriginalIcon=new android.view.View();
+public int finishes;
+public Runnable mFastFinishRunnable=()->finishes++;
+public void fastFinish(){mFastFinishRunnable.run();}''',
 'android.view.Choreographer':'''
 public interface FrameCallback {void doFrame(long nanos);}
 static Choreographer frame=new Choreographer();
@@ -159,7 +182,34 @@ public class Test {
         p.processName+=":other"; hooks.handleLoadPackage(p); assert count()==0;
         p.processName=p.packageName;
         android.os.Build.VERSION.SDK_INT=36; hooks.handleLoadPackage(p); assert count()==0;
-        android.os.Build.VERSION.SDK_INT=37; hooks.handleLoadPackage(p); assert count()==7;
+        android.os.Build.VERSION.SDK_INT=37; hooks.handleLoadPackage(p); assert count()==10;
+        var layer=new com.android.launcher3.views.BaseDragLayer();
+        var view=new com.android.launcher3.views.FloatingIconView();
+        var down=new android.view.MotionEvent(0);
+        assert !before("fastFinish",view).skip;
+        for(int action:new int[]{1,3,5,96,97,98}){
+            int old=view.finishes;
+            var dispatch=before("dispatchTouchEvent",layer,down);
+            var intercept=before("onControllerInterceptTouchEvent",view.mListenerView,down);
+            view.mIsOpening=true; assert !before("fastFinish",view).skip;
+            view.mIsOpening=false; view.mOriginalIcon.shown=false;
+            assert !before("fastFinish",view).skip;
+            view.mOriginalIcon.shown=true;
+            assert before("fastFinish",view).skip;
+            assert view.finishes==old && !dispatch.skip && !intercept.skip;
+            after("onControllerInterceptTouchEvent",intercept);
+            after("dispatchTouchEvent",dispatch);
+            Runnable timer=view.scheduled;
+            before("dispatchTouchEvent",layer,new android.view.MotionEvent(2));
+            assert view.finishes==old;
+            if(action==97)view.mFastFinishRunnable=()->view.finishes+=1;
+            if(action==98)view.mFastFinishRunnable=null;
+            if(action<96)before("dispatchTouchEvent",layer,new android.view.MotionEvent(action));
+            else timer.run();
+            timer.run();
+            assert view.finishes==old+(action>96?0:1);
+        }
+        System.out.println("PASS: UP, CANCEL, multitouch, timeout, recycled icon, natural finish");
         assert before("getBackgroundAnimator",null).result instanceof android.animation.AnimatorSet;
         var icon=new HomeAnimationFactory();
         var widget=new HomeAnimationFactory(); widget.icon=false;
@@ -257,7 +307,8 @@ public class Test {
 with TemporaryDirectory() as tmp:
     folder=Path(tmp)
     for name, body in stubs.items():
-        package, cls=name.rsplit('.',1)
+        package, cls=name.split()[0].rsplit('.',1)
+        cls += name[len(name.split()[0]):]
         kind='interface' if cls.startswith('IXposed') else 'class'
         (folder/(cls.split()[0]+'.java')).write_text(f'package {package}; public {kind} {cls} {{ {body} }}')
     (folder/'Test.java').write_text(main)

@@ -23,6 +23,6 @@ tmp = Path(sys.argv[1])
 with ZipFile(tmp/'unsigned.apk', 'a') as apk:
     apk.writestr(ZipInfo('classes.dex'), (tmp/'classes.dex').read_bytes(), compress_type=ZIP_DEFLATED)
 PY
-out=LineageMotionFix-v1.0.0-beta11.apk
+out=LineageMotionFix-v1.0.0-beta12.apk
 java -cp build:build/apksig.jar Sign build/key.pk8 build/cert.pem "$tmp/unsigned.apk" "$out"
 sha256sum "$out"
